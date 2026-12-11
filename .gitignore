@@ -1,1 +1,34 @@
+# Тәуелділіктер (setup.bat: composer install, npm install)
+/vendor/
+/node_modules/
+
+# Жергілікті баптаулар мен кілттер (.env.example репода қалады)
+.env
+.env.backup
+.env.*.local
+
+# Деректер қоры (setup.bat migrate арқылы жасайды)
+/database/*.sqlite
+/database/*.sqlite-*
+
+# Laravel кэштері, сессиялар, логтар, жоба файлдары
+/bootstrap/cache/*.php
+/storage/app/private/*
+/storage/app/public/*
+/storage/framework/cache/*
+/storage/framework/sessions/*
+/storage/framework/views/*
+/storage/framework/testing/*
+/storage/logs/*
+!.gitkeep
+
+# Құралдар
+/tools/composer.phar
 /.phpunit.result.cache
+/public/hot
+
+# ОЖ / редактор
+.DS_Store
+Thumbs.db
+/.idea/
+/.vscode/
