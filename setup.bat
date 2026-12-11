@@ -12,7 +12,7 @@ call "%~dp0tools\env.bat" || goto :fail
 echo PHP: %PHP%
 "%PHP%" -v | findstr /b "PHP"
 
-rem ---- SSL сертификаттар жинағы (Gemini API-ге HTTPS үшін) ----
+rem ---- SSL сертификаттар жинағы (OpenAI және Gemini API-ге HTTPS үшін) ----
 if not exist "storage\cacert.pem" (
     if exist "%ROOT%..\..\userdata\config\cacert.pem" (
         copy /y "%ROOT%..\..\userdata\config\cacert.pem" "storage\cacert.pem" >nul
@@ -42,19 +42,28 @@ echo [2/6] .env баптаулары...
 if not exist ".env" copy /y ".env.example" ".env" >nul
 findstr /r /c:"^APP_KEY=base64" .env >nul || "%PHP%" %PHPFLAGS% artisan key:generate --force || goto :fail
 
+set "OKEY="
+findstr /r /c:"^OPENAI_API_KEY=.." .env >nul
+if errorlevel 1 (
+    echo.
+    echo OpenAI API кілтін енгізіңіз ^(https://platform.openai.com/api-keys^) - мәтін мен суреттер үшін.
+    echo Бос қалдырсаңыз - демо-режим қосылады ^(кілтсіз, жалған суреттер мен видео^).
+    set /p "OKEY=OPENAI_API_KEY: "
+)
 set "GKEY="
 findstr /r /c:"^GEMINI_API_KEY=.." .env >nul
 if errorlevel 1 (
     echo.
-    echo Gemini API кілтін енгізіңіз ^(https://aistudio.google.com/apikey^).
-    echo Бос қалдырсаңыз — демо-режим қосылады ^(кілтсіз, жалған суреттер мен видео^).
+    echo Gemini API кілтін енгізіңіз ^(https://aistudio.google.com/apikey^) - тек видео үшін.
+    echo OpenAI-да видео жасау жоқ, сондықтан видеоны Gemini жасайды.
     set /p "GKEY=GEMINI_API_KEY: "
 )
-if defined GKEY (
-    "%PHP%" artisan studio:env GEMINI_API_KEY "%GKEY%"
+if defined GKEY "%PHP%" artisan studio:env GEMINI_API_KEY "%GKEY%"
+if defined OKEY (
+    "%PHP%" artisan studio:env OPENAI_API_KEY "%OKEY%"
     "%PHP%" artisan studio:env STUDIO_FAKE_AI false
 ) else (
-    findstr /r /c:"^GEMINI_API_KEY=.." .env >nul || "%PHP%" artisan studio:env STUDIO_FAKE_AI true
+    findstr /r /c:"^OPENAI_API_KEY=.." .env >nul || "%PHP%" artisan studio:env STUDIO_FAKE_AI true
 )
 
 echo.

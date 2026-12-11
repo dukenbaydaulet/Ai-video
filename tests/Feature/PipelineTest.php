@@ -7,7 +7,7 @@ use App\Models\AgentLog;
 use App\Models\Project;
 use App\Studio\Ai\AiClient;
 use App\Studio\Ai\FakeClient;
-use App\Studio\Ai\GeminiClient;
+use App\Studio\Ai\RoutedClient;
 use App\Studio\Pipeline;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
@@ -101,15 +101,15 @@ class PipelineTest extends TestCase
 
     public function test_missing_api_key_fails_project_with_logged_error_instead_of_hanging(): void
     {
-        config(['studio.fake' => false, 'services.gemini.key' => null, 'studio.max_step_failures' => 1]);
-        $this->app->bind(AiClient::class, fn () => new GeminiClient());
+        config(['studio.fake' => false, 'services.openai.key' => null, 'studio.max_step_failures' => 1]);
+        $this->app->bind(AiClient::class, fn () => new RoutedClient());
 
         $p = $this->makeProject(1);
         Pipeline::start($p);
         $p->refresh();
 
         $this->assertSame('failed', $p->status);
-        $this->assertStringContainsString('GEMINI_API_KEY', $p->error);
+        $this->assertStringContainsString('OPENAI_API_KEY', $p->error);
         $this->assertTrue(AgentLog::where('project_id', $p->id)->where('level', 'error')->exists());
 
         // Кілт қосылғаннан кейін (мұнда — демо) «Жалғастыру» жұмысты аяқтайды.

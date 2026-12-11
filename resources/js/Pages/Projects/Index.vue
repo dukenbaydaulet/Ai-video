@@ -124,7 +124,9 @@ onBeforeUnmount(() => {
         <div v-if="!studio.configured && !studio.fake" class="banner warn">
             <Icon name="alert" :size="20" />
             <div>
-                <b>Gemini API кілті орнатылмаған.</b> <code>.env</code> файлына <code>GEMINI_API_KEY=...</code> жазып, start.bat-ты қайта іске қосыңыз.
+                <b>API кілті орнатылмаған.</b> <code>.env</code> файлына
+                <template v-for="(k, i) in studio.missing" :key="k"><span v-if="i">, </span><code>{{ k }}=...</code></template>
+                жазып, start.bat-ты қайта іске қосыңыз. Мәтін мен суретті OpenAI, видеоны Gemini жасайды.
                 Кілтсіз тексеру үшін <code>STUDIO_FAKE_AI=true</code> (демо-режим) қойыңыз.
             </div>
         </div>

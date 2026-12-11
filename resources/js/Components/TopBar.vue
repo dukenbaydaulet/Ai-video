@@ -4,6 +4,8 @@ import { computed } from 'vue';
 import Icon from './Icon.vue';
 
 const studio = computed(() => usePage().props.studio);
+const names = { openai: 'OpenAI', gemini: 'Gemini' };
+const connected = computed(() => (studio.value.providers || []).map((p) => names[p] || p).join(' + '));
 </script>
 
 <template>
@@ -16,8 +18,8 @@ const studio = computed(() => usePage().props.studio);
             <span class="spacer"></span>
             <slot />
             <span v-if="studio.fake" class="pill tone-warn" title="API кілтінсіз жалған суреттер мен видео жасалады">Демо-режим</span>
-            <span v-else-if="studio.configured" class="pill tone-ok" :title="`${studio.models.text} · ${studio.models.image} · ${studio.models.video}`">Gemini қосулы</span>
-            <span v-else class="pill tone-bad">API кілті жоқ</span>
+            <span v-else-if="studio.configured" class="pill tone-ok" :title="`${studio.models.text} · ${studio.models.image} · ${studio.models.video}`">{{ connected }} қосулы</span>
+            <span v-else class="pill tone-bad" :title="(studio.missing || []).join(', ')">API кілті жоқ</span>
         </div>
     </header>
 </template>

@@ -4,7 +4,7 @@ namespace App\Providers;
 
 use App\Studio\Ai\AiClient;
 use App\Studio\Ai\FakeClient;
-use App\Studio\Ai\GeminiClient;
+use App\Studio\Ai\RoutedClient;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\ServiceProvider;
 
@@ -12,7 +12,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->bind(AiClient::class, fn () => config('studio.fake') ? new FakeClient() : new GeminiClient());
+        $this->app->bind(AiClient::class, fn () => config('studio.fake') ? new FakeClient() : new RoutedClient());
     }
 
     public function boot(): void
