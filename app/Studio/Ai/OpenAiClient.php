@@ -29,6 +29,11 @@ class OpenAiClient implements AiClient
 
     public function text(string $task, array $parts): string
     {
+        // Фото саны шектелмейді: сурет көп болса, сұраныс көлемі 50 МБ шегінен аспауы үшін
+        // әр сурет мәтіндік (көру) сұранысқа кішірейтіліп жіберіледі.
+        $imageCount = count(array_filter($parts, fn ($p) => $p['type'] === 'image'));
+        $maxSide = $imageCount > 40 ? 768 : ($imageCount > 12 ? 1024 : 1536);
+
         $content = [];
         foreach ($parts as $p) {
             if ($p['type'] === 'text') {
@@ -38,10 +43,10 @@ class OpenAiClient implements AiClient
             if (! empty($p['label'])) {
                 $content[] = ['type' => 'input_text', 'text' => $p['label']];
             }
-            $mime = Storage::mimeType($p['path']) ?: 'image/jpeg';
+            [$data, $mime] = self::forVision(Storage::get($p['path']), Storage::mimeType($p['path']) ?: 'image/jpeg', $maxSide);
             $content[] = [
                 'type' => 'input_image',
-                'image_url' => 'data:'.$mime.';base64,'.base64_encode(Storage::get($p['path'])),
+                'image_url' => 'data:'.$mime.';base64,'.base64_encode($data),
                 'detail' => 'high',
             ];
         }
@@ -199,5 +204,36 @@ class OpenAiClient implements AiClient
             $text = $json['output_text'];
         }
         return $text;
+    }
+
+    /**
+     * Суретті көру сұранысы үшін ұзын жағы $maxSide пикселге дейін кішірейтеді (JPEG).
+     * GD жоқ болса немесе сурет онсыз да кішкентай болса, өзгертпей қайтарады.
+     */
+    public static function forVision(string $data, string $mime, int $maxSide): array
+    {
+        if (! function_exists('imagecreatefromstring') || ! ($size = @getimagesizefromstring($data))) {
+            return [$data, $mime];
+        }
+        [$w, $h] = $size;
+        if (max($w, $h) <= $maxSide && strlen($data) < 1_500_000) {
+            return [$data, $mime];
+        }
+        $src = @imagecreatefromstring($data);
+        if (! $src) {
+            return [$data, $mime];
+        }
+        $scale = min(1, $maxSide / max($w, $h));
+        $nw = max(1, (int) round($w * $scale));
+        $nh = max(1, (int) round($h * $scale));
+        $dst = imagecreatetruecolor($nw, $nh);
+        imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+        imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
+        ob_start();
+        imagejpeg($dst, null, 85);
+        $out = (string) ob_get_clean();
+        imagedestroy($src);
+        imagedestroy($dst);
+        return $out !== '' ? [$out, 'image/jpeg'] : [$data, $mime];
     }
 }

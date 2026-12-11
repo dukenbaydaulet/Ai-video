@@ -18,6 +18,6 @@ if not defined PHP (
     exit /b 1
 )
 set "CA=%ROOT%storage\cacert.pem"
-set PHPFLAGS=-d memory_limit=2048M -d max_execution_time=0 -d upload_max_filesize=20M -d post_max_size=200M -d max_file_uploads=20
+set PHPFLAGS=-d memory_limit=2048M -d max_execution_time=0 -d upload_max_filesize=20M -d post_max_size=4096M -d max_file_uploads=1000
 if exist "%CA%" set PHPFLAGS=%PHPFLAGS% -d curl.cainfo="%CA%" -d openssl.cafile="%CA%"
 exit /b 0

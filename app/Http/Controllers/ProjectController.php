@@ -42,11 +42,10 @@ class ProjectController
             'aspect_ratio' => 'required|in:16:9,9:16',
             'resolution' => 'required|in:720p,1080p',
             'autostart' => 'boolean',
-            'photos' => 'required|array|min:1|max:10',
+            'photos' => 'required|array|min:1',
             'photos.*' => 'required|image|mimes:jpeg,jpg,png,webp|max:15360',
         ], [
             'photos.required' => 'Кемінде 1 фото жүктеңіз.',
-            'photos.max' => 'Ең көбі 10 фото.',
             'photos.*.image' => 'Тек сурет файлдары (JPG, PNG, WEBP).',
             'photos.*.max' => 'Әр фото 15 МБ-тан аспауы керек.',
             'photos.*.mimes' => 'Тек JPG, PNG немесе WEBP суреттері.',

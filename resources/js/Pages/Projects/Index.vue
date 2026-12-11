@@ -11,7 +11,6 @@ import { openImage } from '../../lightbox.js';
 const props = defineProps({ projects: Array });
 const studio = computed(() => usePage().props.studio);
 
-const MAX_PHOTOS = 10;
 const form = useForm({
     title: '',
     script: '',
@@ -53,10 +52,8 @@ async function shrink(file) {
 async function addFiles(list) {
     const files = Array.from(list).filter((f) => f.type.startsWith('image/'));
     const skippedType = list.length - files.length;
-    const free = MAX_PHOTOS - form.photos.length - preparing.value;
-    const take = files.slice(0, Math.max(0, free));
+    const take = files;
     if (skippedType) toast('Тек сурет файлдарын таңдаңыз (JPG, PNG, WEBP).', 'bad');
-    if (files.length > take.length) toast(`Ең көбі ${MAX_PHOTOS} фото. Артығы қосылмады.`, 'bad');
     preparing.value += take.length;
     for (const f of take) {
         const small = await shrink(f);
@@ -112,7 +109,7 @@ onBeforeUnmount(() => {
         <section class="intro">
             <div>
                 <h1>Сценарий мен фотодан — видеоға дайын кадрлар</h1>
-                <p class="muted">Сценарий жазып, 1–10 фото жүктеңіз. 5 агент сценарийді кадрларға бөліп, суреттерді жақсартады, әр кадрға бастапқы сурет пен видео промпт жасап, оларды тексереді. Видеоны дайын сурет пен промпт арқылы кез келген видео сервисінде жасайсыз.</p>
+                <p class="muted">Сценарий жазып, фотоларды жүктеңіз (саны шектелмейді). 5 агент сценарийді кадрларға бөліп, суреттерді жақсартады, әр кадрға бастапқы сурет пен видео промпт жасап, оларды тексереді. Видеоны дайын сурет пен промпт арқылы кез келген видео сервисінде жасайсыз.</p>
             </div>
             <div class="stats">
                 <div class="stat"><b>{{ stats.total }}</b><span>жоба</span></div>
@@ -156,13 +153,12 @@ onBeforeUnmount(() => {
                 </div>
 
                 <div class="step">
-                    <div class="step-head"><span class="step-num">2</span><b>Фотолар</b><span class="faint small">{{ form.photos.length }}/{{ MAX_PHOTOS }}</span></div>
+                    <div class="step-head"><span class="step-num">2</span><b>Фотолар</b><span class="faint small">{{ form.photos.length }} фото</span></div>
                     <p class="hint">Кейіпкерлердің анық фотолары. Фото-агент сапасын көтеріп, алды, жаны және арты ракурстарын жасайды.</p>
-                    <button type="button" class="dropzone" :class="{ over, full: form.photos.length >= MAX_PHOTOS }"
-                            :disabled="form.photos.length >= MAX_PHOTOS"
+                    <button type="button" class="dropzone" :class="{ over }"
                             @click="fileInput.click()" @dragover.prevent="over = true" @dragleave="over = false" @drop.prevent="onDrop">
                         <span class="dz-icon"><Icon name="upload" :size="22" /></span>
-                        <b>{{ form.photos.length >= MAX_PHOTOS ? 'Фото саны толды' : 'Фото таңдау' }}</b>
+                        <b>{{ form.photos.length ? 'Тағы фото қосу' : 'Фото таңдау' }}</b>
                         <span class="small muted">Осында сүйреңіз немесе басыңыз · JPG, PNG, WEBP</span>
                     </button>
                     <input ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/*" multiple hidden

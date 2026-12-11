@@ -187,6 +187,24 @@ class PipelineTest extends TestCase
         $this->assertNotEmpty($photo->history);
     }
 
+    public function test_more_than_ten_photos_are_accepted(): void
+    {
+        $files = [];
+        for ($i = 1; $i <= 14; $i++) {
+            $files[] = \Illuminate\Http\UploadedFile::fake()->createWithContent("p$i.jpg", $this->jpeg(120, 90));
+        }
+        $this->post(route('projects.store'), [
+            'title' => 'Көп фото',
+            'script' => 'Бір күні бала орманға барды. Ол аюды көрді.',
+            'aspect_ratio' => '16:9',
+            'resolution' => '720p',
+            'autostart' => false,
+            'photos' => $files,
+        ])->assertSessionHasNoErrors();
+        $p = Project::latest('id')->first();
+        $this->assertSame(14, $p->photos()->where('kind', 'original')->count());
+    }
+
     public function test_store_project_via_http_and_state_endpoint(): void
     {
         $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('a.jpg', $this->jpeg(300, 200));

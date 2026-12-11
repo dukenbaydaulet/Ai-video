@@ -56,6 +56,30 @@ class OpenAiClientTest extends TestCase
         });
     }
 
+    public function test_many_photos_are_all_sent_and_shrunk_for_vision(): void
+    {
+        Http::fake([self::BASE.'/v1/responses' => Http::response([
+            'status' => 'completed',
+            'output' => [['type' => 'message', 'content' => [['type' => 'output_text', 'text' => '{"ok":true}']]]],
+        ])]);
+        Storage::put('big.jpg', $this->jpeg(2000, 1500));
+        $parts = [Part::text('look')];
+        for ($i = 1; $i <= 25; $i++) {
+            $parts[] = Part::image('big.jpg', "Photo $i:");
+        }
+        (new OpenAiClient())->text('screenwriter', $parts);
+
+        Http::assertSent(function (Request $r) {
+            $images = collect($r['input'][1]['content'])->where('type', 'input_image')->values();
+            if ($images->count() !== 25) {
+                return false;
+            }
+            $data = base64_decode(substr($images[0]['image_url'], strlen('data:image/jpeg;base64,')));
+            [$w, $h] = getimagesizefromstring($data);
+            return $w === 1024 && $h === 768;
+        });
+    }
+
     public function test_incomplete_text_response_throws(): void
     {
         Http::fake([self::BASE.'/v1/responses' => Http::response([
