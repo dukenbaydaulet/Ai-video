@@ -1,0 +1,8 @@
+
+added 76 packages, and audited 77 packages in 2m
+
+20 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+NPM_EXIT=0

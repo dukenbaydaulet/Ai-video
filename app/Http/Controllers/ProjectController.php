@@ -1,0 +1,224 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Photo;
+use App\Models\Project;
+use App\Models\Scene;
+use App\Studio\Pipeline;
+use App\Studio\Presenter;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
+
+class ProjectController
+{
+    public function index()
+    {
+        $projects = Project::withCount('scenes')->latest('id')->get()->map(function (Project $p) {
+            $cover = $p->scenes()->whereNotNull('frame_path')->value('frame_path')
+                ?? $p->photos()->where('kind', 'original')->orderBy('id')->value('path');
+            return [
+                'id' => $p->id,
+                'title' => $p->title,
+                'status' => $p->status,
+                'scenes' => $p->scenes_count,
+                'videos' => $p->scenes()->whereIn('status', ['done', 'warning'])->count(),
+                'current_task' => $p->current_task,
+                'cover' => Presenter::url($p, $cover),
+                'created_at' => $p->created_at?->format('d.m.Y H:i'),
+            ];
+        });
+
+        return Inertia::render('Projects/Index', ['projects' => $projects]);
+    }
+
+    public function store(Request $r)
+    {
+        $v = $r->validate([
+            'title' => 'required|string|max:150',
+            'script' => 'required|string|min:10|max:20000',
+            'aspect_ratio' => 'required|in:16:9,9:16',
+            'resolution' => 'required|in:720p,1080p',
+            'autostart' => 'boolean',
+            'photos' => 'required|array|min:1|max:10',
+            'photos.*' => 'required|image|mimes:jpeg,jpg,png,webp|max:15360',
+        ], [
+            'photos.required' => 'Кемінде 1 фото жүктеңіз.',
+            'photos.max' => 'Ең көбі 10 фото.',
+            'photos.*.image' => 'Тек сурет файлдары (JPG, PNG, WEBP).',
+            'photos.*.max' => 'Әр фото 15 МБ-тан аспауы керек.',
+            'script.min' => 'Сценарий тым қысқа.',
+            'title.required' => 'Жоба атауын енгізіңіз.',
+            'script.required' => 'Сценарийді енгізіңіз.',
+        ]);
+
+        $p = Project::create([
+            'title' => $v['title'],
+            'script' => $v['script'],
+            'aspect_ratio' => $v['aspect_ratio'],
+            'resolution' => $v['resolution'],
+            'status' => 'draft',
+        ]);
+
+        foreach ($r->file('photos') as $i => $file) {
+            $path = $p->dir('originals').'/photo-'.($i + 1).'-'.Str::random(6).'.jpg';
+            Storage::put($path, $this->normalize($file->getRealPath()));
+            Photo::create(['project_id' => $p->id, 'kind' => 'original', 'path' => $path, 'status' => 'original']);
+        }
+        $p->log('system', 'Жоба құрылды: '.count($r->file('photos')).' фото жүктелді.', 'info');
+
+        if ($r->boolean('autostart', true)) {
+            Pipeline::start($p);
+        }
+
+        return redirect()->route('projects.show', $p);
+    }
+
+    public function show(Project $project)
+    {
+        return Inertia::render('Projects/Show', ['initial' => Presenter::state($project)]);
+    }
+
+    public function state(Request $r, Project $project)
+    {
+        $after = $r->query('after');
+        return response()->json(Presenter::state($project, $after !== null ? (int) $after : null));
+    }
+
+    public function start(Project $project)
+    {
+        if ($project->status !== 'running') {
+            Cache::lock('studio:project:'.$project->id)->forceRelease();
+            Pipeline::start($project, in_array($project->status, ['paused', 'failed'], true)
+                ? 'Жұмыс жалғастырылды: тоқтаған жерінен басталады.'
+                : 'Жоба іске қосылды.');
+        }
+        return back();
+    }
+
+    public function pause(Project $project)
+    {
+        if ($project->status === 'running') {
+            Pipeline::pause($project);
+        }
+        return back();
+    }
+
+    public function destroy(Project $project)
+    {
+        if ($project->status === 'running') {
+            Pipeline::pause($project);
+        }
+        Storage::deleteDirectory($project->dir());
+        $project->delete();
+        return redirect()->route('projects.index');
+    }
+
+    public function regenerateScene(Request $r, Project $project, Scene $scene)
+    {
+        abort_unless($scene->project_id === $project->id, 404);
+        $v = $r->validate(['mode' => 'required|in:video,frame,full', 'note' => 'nullable|string|max:2000']);
+        $note = trim((string) ($v['note'] ?? '')) ?: null;
+
+        $reset = ['video_attempts' => 0, 'video_note' => null, 'video_review' => null];
+        if ($note !== null) {
+            $reset['user_note'] = $note;
+        }
+        $label = match ($v['mode']) {
+            'video' => ['status' => 'ready'] + $reset,
+            'frame' => ['status' => 'prompted', 'frame_attempts' => 0, 'frame_note' => $note] + $reset,
+            'full' => ['status' => 'new', 'frame_attempts' => 0, 'frame_note' => null, 'prompt_review' => null] + $reset,
+        };
+        $scene->forceFill($label)->save();
+
+        $what = ['video' => 'видеосы', 'frame' => 'бастапқы кадры мен видеосы', 'full' => 'промпты, кадры және видеосы'][$v['mode']];
+        $project->log('system', "Кадр {$scene->number}: $what қайта жасауға қойылды".($note ? " (ескерту: $note)" : '').'.', 'info', $scene->id);
+        $this->ensureRunning($project);
+
+        return back();
+    }
+
+    public function regeneratePhoto(Request $r, Project $project, Photo $photo)
+    {
+        abort_unless($photo->project_id === $project->id && $photo->kind !== 'original', 404);
+        $v = $r->validate(['note' => 'nullable|string|max:2000']);
+        Pipeline::resetPhoto($photo, trim((string) ($v['note'] ?? '')) ?: null);
+        $project->log('system', $photo->label().' қайта жасауға қойылды.', 'info');
+        $this->ensureRunning($project);
+
+        return back();
+    }
+
+    public function media(Request $r, Project $project)
+    {
+        $path = (string) $r->query('path');
+        abort_unless(str_starts_with($path, $project->dir().'/') && ! str_contains($path, '..') && Storage::exists($path), 404);
+
+        if ($r->boolean('download')) {
+            $name = Str::slug($project->title ?: 'project').'-'.basename($path);
+            return Storage::download($path, $name);
+        }
+        return response()->file(Storage::path($path), ['Cache-Control' => 'private, max-age=86400']);
+    }
+
+    public function zip(Project $project)
+    {
+        $scenes = $project->scenes()->whereNotNull('video_path')->get();
+        abort_if($scenes->isEmpty(), 404, 'Әзірге видео жоқ.');
+
+        $tmp = tempnam(sys_get_temp_dir(), 'studio').'.zip';
+        $zip = new \ZipArchive();
+        $zip->open($tmp, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
+        foreach ($scenes as $s) {
+            if (Storage::exists($s->video_path)) {
+                $zip->addFile(Storage::path($s->video_path), sprintf('scene-%02d.mp4', $s->number));
+            }
+        }
+        $zip->addFromString('prompts.txt', $scenes->map(fn ($s) => "=== Кадр {$s->number}: {$s->title} ({$s->duration} с)\n{$s->prompt}\n")->implode("\n"));
+        $zip->close();
+
+        return response()->download($tmp, Str::slug($project->title ?: 'project').'-videos.zip')->deleteFileAfterSend();
+    }
+
+    private function ensureRunning(Project $project): void
+    {
+        $project->refresh();
+        if ($project->status !== 'running') {
+            Cache::lock('studio:project:'.$project->id)->forceRelease();
+            Pipeline::start($project, 'Жұмыс қайта іске қосылды.');
+        }
+    }
+
+    /** Фотоны JPEG-ке айналдырып, ұзын жағын 2048px-ке дейін кішірейту. */
+    private function normalize(string $file): string
+    {
+        $src = @imagecreatefromstring(file_get_contents($file));
+        if (! $src) {
+            return file_get_contents($file);
+        }
+        // EXIF бағдарын түзету
+        if (function_exists('exif_read_data') && ($exif = @exif_read_data($file)) && ! empty($exif['Orientation'])) {
+            $src = match ((int) $exif['Orientation']) {
+                3 => imagerotate($src, 180, 0),
+                6 => imagerotate($src, -90, 0),
+                8 => imagerotate($src, 90, 0),
+                default => $src,
+            };
+        }
+        $w = imagesx($src);
+        $h = imagesy($src);
+        $scale = min(1, 2048 / max($w, $h));
+        $dst = imagecreatetruecolor((int) round($w * $scale), (int) round($h * $scale));
+        imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+        imagecopyresampled($dst, $src, 0, 0, 0, 0, imagesx($dst), imagesy($dst), $w, $h);
+        ob_start();
+        imagejpeg($dst, null, 92);
+        $data = ob_get_clean();
+        imagedestroy($src);
+        imagedestroy($dst);
+        return $data;
+    }
+}
