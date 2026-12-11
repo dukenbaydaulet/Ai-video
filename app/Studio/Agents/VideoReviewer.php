@@ -29,8 +29,9 @@ class VideoReviewer extends Agent
             PromptWriter::characterRefs($s, 2, ['front']));
 
         $r = Part::json($this->ai->reviewVideo('video_review', Storage::path($s->video_path), $parts));
-        $score = (int) ($r['score'] ?? 0);
-        $passed = self::bool($r['approved'] ?? false) && $score >= (int) config('studio.pass_score', 70);
+        $approved = self::bool($r['approved'] ?? false);
+        $score = self::score($r, $approved);
+        $passed = $approved && $score >= (int) config('studio.pass_score', 70);
         $review = [
             'passed' => $passed,
             'score' => $score,

@@ -117,10 +117,11 @@ class Presenter
             'video_attempts' => $s->video_attempts,
             'video_note' => $s->video_note,
             'video_review' => $s->video_review,
-            'videos' => collect($s->videos ?: [])->map(fn ($v) => [
+            'videos' => collect($s->videos ?: [])->map(fn ($v, $i) => [
                 'url' => self::url($p, $v['path'] ?? null),
                 'download' => self::url($p, $v['path'] ?? null, true),
                 'attempt' => $v['attempt'] ?? null,
+                'version' => $v['version'] ?? ($i + 1),
                 'created_at' => $v['created_at'] ?? null,
                 'note' => $v['note'] ?? null,
                 'review' => $v['review'] ?? null,

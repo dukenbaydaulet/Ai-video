@@ -8,7 +8,6 @@ use App\Models\Scene;
 use App\Studio\Pipeline;
 use App\Studio\Presenter;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -90,8 +89,9 @@ class ProjectController
 
     public function start(Project $project)
     {
+        // Құлыпты күштеп босатпаймыз: тоқтатылғанға дейін басталған қадам әлі жүріп жатуы мүмкін,
+        // жаңа тізбек ол аяқталғанша күтеді (құлып мерзімі біткенде өздігінен босайды).
         if ($project->status !== 'running') {
-            Cache::lock('studio:project:'.$project->id)->forceRelease();
             Pipeline::start($project, in_array($project->status, ['paused', 'failed'], true)
                 ? 'Жұмыс жалғастырылды: тоқтаған жерінен басталады.'
                 : 'Жоба іске қосылды.');
@@ -187,7 +187,6 @@ class ProjectController
     {
         $project->refresh();
         if ($project->status !== 'running') {
-            Cache::lock('studio:project:'.$project->id)->forceRelease();
             Pipeline::start($project, 'Жұмыс қайта іске қосылды.');
         }
     }

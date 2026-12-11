@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Jobs\AdvanceProject;
 use App\Models\Project;
 use App\Studio\Pipeline;
 use Illuminate\Console\Command;
@@ -23,9 +24,13 @@ class StudioRecover extends Command
         // Worker әлі іске қосылмағандықтан, барлық reserved тапсырма — үзілгендер.
         DB::table('jobs')->whereNotNull('reserved_at')->delete();
 
+        // Worker жұмыс істемей тұрғанда ешбір қадам орындалып жатқан жоқ: барлық жоба құлпын босатамыз.
+        foreach (Project::pluck('id') as $id) {
+            Cache::lock(AdvanceProject::lockName($id))->forceRelease();
+        }
+
         $running = Project::where('status', 'running')->get();
         foreach ($running as $p) {
-            Cache::lock('studio:project:'.$p->id)->forceRelease();
             Pipeline::start($p, 'Жұмыс қайта іске қосылды: тоқтаған жерінен жалғасады.');
             $this->info("#{$p->id} «{$p->title}» жалғастырылды.");
         }

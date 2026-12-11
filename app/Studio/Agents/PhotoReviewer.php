@@ -38,9 +38,10 @@ class PhotoReviewer extends Agent
         $parts[] = Part::image($photo->path, 'CANDIDATE image:');
 
         $r = Part::json($this->ai->text('photo_review', $parts));
-        $score = (int) ($r['score'] ?? 0);
-        $passed = self::bool($r['same_person'] ?? false) && self::bool($r['quality_ok'] ?? true, true)
-            && self::bool($r['angle_ok'] ?? true, true) && $score >= (int) config('studio.pass_score', 70);
+        $verdict = self::bool($r['same_person'] ?? false) && self::bool($r['quality_ok'] ?? true, true)
+            && self::bool($r['angle_ok'] ?? true, true);
+        $score = self::score($r, $verdict);
+        $passed = $verdict && $score >= (int) config('studio.pass_score', 70);
 
         $review = [
             'passed' => $passed,

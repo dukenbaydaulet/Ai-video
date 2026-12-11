@@ -106,7 +106,7 @@ function copyPrompt() {
                     <div class="versions">
                         <button v-for="(v, i) in scene.videos" :key="i" class="version"
                                 :class="{ on: (selected ?? scene.videos.length - 1) === i }" @click="selected = i">
-                            v{{ v.attempt }}
+                            v{{ v.version }}
                             <span v-if="v.review" :class="v.review.passed ? 'tone-ok' : 'tone-bad'">{{ v.review.passed ? '✓' : '✗' }} {{ v.review.score }}</span>
                             <span v-else class="tone-work">…</span>
                         </button>
@@ -115,7 +115,7 @@ function copyPrompt() {
                 </div>
 
                 <div v-if="current?.review" class="box">
-                    <h4>Видео-тексеруші · v{{ current.attempt }}</h4>
+                    <h4>Видео-тексеруші · v{{ current.version }}</h4>
                     <p class="small">
                         <span class="score" :class="scoreTone(current.review.score)">Ұпай {{ current.review.score }}/100</span>
                         · <span :class="current.review.passed ? 'tone-ok' : 'tone-bad'">{{ current.review.passed ? 'Мақұлданды' : 'Қайта жасауға жіберілді' }}</span>

@@ -20,28 +20,34 @@ class VideoAgent extends Agent
         $attempt = $s->video_attempts + 1;
         $this->log($p, "Кадр {$s->number}: видео жасалып жатыр ({$s->duration} с, {$p->resolution}, әрекет $attempt). Бұл бірнеше минутқа созылуы мүмкін…", 'info', $s->id);
 
+        // Gemini Omni Flash: бір сұраныста ең көбі 6 сурет. Суреттердің рөлі табиғи тілмен сипатталады
+        // (бірінші сурет — бастапқы кадр, қалғаны — кейіпкер референстері).
         $parts = [];
         if ($s->frame_path) {
             $parts[] = Part::image($s->frame_path, 'Image 1 is the STARTING FRAME: the video must begin exactly from this image.');
         }
         $refs = PromptWriter::characterRefs($s, $s->frame_path ? 4 : 5);
         if ($refs) {
-            $parts[] = Part::text('The following images are CHARACTER REFERENCES: keep each character\'s face, hairstyle and clothing identical to them.');
+            $parts[] = Part::text('The following images are CHARACTER REFERENCES only (do not use them as literal frames): keep each character\'s face, hairstyle and clothing identical to them.');
             $parts = array_merge($parts, $refs);
         }
 
         $prompt = $s->prompt;
         if ($s->video_note) {
-            $prompt .= "\n\nIMPORTANT CORRECTIONS (the previous version was rejected): ".$s->video_note;
+            $prompt .= "\n\nIMPORTANT CORRECTIONS (the previous version was rejected by the reviewer): ".$s->video_note;
         }
         if ($s->user_note) {
             $prompt .= "\n\nDirector's note: ".$s->user_note;
+        }
+        if (! str_contains(strtolower($prompt), 'unbroken')) {
+            $prompt .= "\n\nSingle unbroken continuous shot, no scene cuts. No on-screen text or subtitles.";
         }
         $parts[] = Part::text($prompt);
 
         $dir = $p->dir('videos');
         Storage::makeDirectory($dir);
-        $relative = $dir.'/scene-'.str_pad((string) $s->number, 2, '0', STR_PAD_LEFT).'-v'.$attempt.'-'.now()->format('His').'.mp4';
+        $version = count($s->videos ?: []) + 1;
+        $relative = $dir.'/scene-'.str_pad((string) $s->number, 2, '0', STR_PAD_LEFT).'-v'.$version.'-'.now()->format('His').'.mp4';
         $abs = Storage::path($relative);
 
         $this->ai->video('video', $parts, [
@@ -57,6 +63,7 @@ class VideoAgent extends Agent
         $videos = $s->videos ?: [];
         $videos[] = [
             'path' => $relative,
+            'version' => count($videos) + 1,
             'attempt' => $attempt,
             'note' => $s->video_note,
             'created_at' => now()->toDateTimeString(),

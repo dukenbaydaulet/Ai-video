@@ -55,6 +55,19 @@ abstract class Agent
         return $v === null ? $default : (bool) $v;
     }
 
+    /** Тексерушінің ұпайы: жоқ болса шешіміне қарай 100 немесе 0. */
+    protected static function score(array $r, bool $approved): int
+    {
+        if (! isset($r['score']) || ! is_numeric($r['score'])) {
+            return $approved ? 100 : 0;
+        }
+        $score = (float) $r['score'];
+        if ($score > 0 && $score <= 1) {
+            $score *= 100; // 0..1 шкаласы
+        }
+        return (int) max(0, min(100, round($score)));
+    }
+
     protected static function list(mixed $v): array
     {
         if (is_string($v)) {

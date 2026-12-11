@@ -13,8 +13,12 @@ Laravel 12 + Inertia 2 + Vue 3. Интерфейс қазақша. Сценар�
 | 6 | Видео-агент | Бастапқы кадр + кейіпкер референстері + промпт → видео | `GEMINI_VIDEO_MODEL` (Gemini Omni Flash, `/v1beta/interactions`) |
 | 7 | Видео-тексеруші | Видеоны Gemini арқылы қарайды, қате болса нұсқаумен қайта жасатады (`STUDIO_VIDEO_MAX_ATTEMPTS`) | `GEMINI_REVIEW_MODEL` |
 
-Барлық сұраныс Gemini Interactions API арқылы жүреді (`app/Studio/Ai/GeminiClient.php`).
-`gemini-omni-1.1-flash` ескірген деп белгіленген және `gemini-omni-1.2-flash`-қа бағытталады, сондықтан әдепкі мән — `gemini-omni-1.2-flash`. Оны `.env` ішінде өзгертуге болады.
+Барлық сұраныс Gemini Interactions API арқылы жүреді (`POST /v1beta/interactions`, `Api-Revision: 2026-05-20`, `app/Studio/Ai/GeminiClient.php`).
+
+Модель атаулары мен сұраныс пішімі ресми `google-genai` SDK (Interactions типтері) мен Google cookbook-тағы `Get_started_Omni` нұсқаулығы бойынша тексерілді:
+- мәтін: `gemini-3.8-flash`; агенттер JSON қайтарады, сондықтан `response_format: {type: text, mime_type: application/json}` қолданылады;
+- сурет (Nano Banana): `gemini-3.1-flash-image`; `response_format: {type: image, aspect_ratio, image_size: 512|1K|2K|4K}`;
+- видео (Gemini Omni Flash): `gemini-omni-1.2-flash` (тек `v1beta`). `response_format: {type: video, aspect_ratio: 16:9|9:16, resolution: 360p|720p|1080p|4k, duration: "3s"…"15s", delivery: uri|inline}`. Бір сұраныста ең көбі 6 референс сурет жіберуге болады. Видео `background: true` режимінде жасалады, нәтиже `GET /v1beta/interactions/{id}` арқылы күтіледі, ал файл `GET /v1beta/files/{id}:download?alt=media` арқылы жүктеледі. Модель background режимін қабылдамаса, сұраныс синхронды түрде қайталанады.
 
 ## Орнату және іске қосу (Windows / OSPanel)
 1. `setup.bat`: PHP 8.2+ (OSPanel PHP_8.3) табады, сосын composer install, .env, APP_KEY, Gemini кілтін сұрау, SQLite migrate, npm install және npm run build жасайды.
@@ -28,6 +32,13 @@ Laravel 12 + Inertia 2 + Vue 3. Интерфейс қазақша. Сценар�
 - API қатесі болса, қадам 3 ретке дейін кідіріспен қайталанады. Одан кейін жоба «Қате» күйіне өтеді. «Жалғастыру» батырмасы жұмысты тоқтаған жерінен бастайды.
 - Worker немесе компьютер өшіп қалса, `start.bat` ілініп қалған тапсырмаларды тазалап, жұмысты жалғастырады.
 
+## Тесттер
+```
+composer install
+php vendor/bin/phpunit
+```
+Тесттер демо-клиентпен бүкіл тізбекті (7 агент, қайта жасату циклдері, қате/жалғастыру, құлып) және Gemini сұраныстарының пішімін (`Http::fake`) тексереді.
+
 ## Құрылым
 - `app/Studio/Pipeline.php`: кезең реті және келесі жұмысты таңдау
 - `app/Studio/Agents/*`: 7 агент (промпттар осында)
@@ -37,4 +48,5 @@ Laravel 12 + Inertia 2 + Vue 3. Интерфейс қазақша. Сценар�
 
 ## Ескертулер
 - OSPanel-дегі PHP 8.3-те CA сертификаттары қосылмаған, сондықтан жоба `storage/cacert.pem` файлын қолданады (setup.bat оны көшіреді).
-- Gemini API нақты кілтпен тексерілмеген (кілт берілмеді). Сұраныс пішімі ai.google.dev құжаттамасы бойынша жазылды.
+- Gemini API нақты кілтпен тексерілмеген (кілт берілмеді). Сұраныс пішімі ресми google-genai SDK типтері бойынша жазылып, тесттермен тексерілді.
+- `node_modules` Windows үшін орнатылған. Linux/macOS-та алдымен `npm ci`, содан кейін `npm run build` іске қосыңыз.

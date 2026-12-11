@@ -20,10 +20,8 @@ class GeminiClient implements AiClient
 
     public function __construct()
     {
+        // Кілт тексерісі сұраныс кезінде жасалады: қате агент журналына жазылып, жоба «Қате» күйіне өтеді.
         $this->base = rtrim((string) config('services.gemini.base_url'), '/');
-        if (! config('services.gemini.key')) {
-            throw new \RuntimeException('GEMINI_API_KEY .env файлында көрсетілмеген.');
-        }
     }
 
     public function text(string $task, array $parts): string
@@ -32,9 +30,11 @@ class GeminiClient implements AiClient
             'model' => config('services.gemini.text_model'),
             'input' => Part::toApi($parts),
             'store' => false,
+            // Барлық агент JSON қайтарады: модельді JSON режиміне қоямыз.
+            'response_format' => ['type' => 'text', 'mime_type' => 'application/json'],
         ], 300);
 
-        $text = collect($this->contents($json))->where('type', 'text')->pluck('text')->filter()->implode("\n");
+        $text = $this->outputText($json);
         if (trim($text) === '') {
             throw new \RuntimeException('Модель бос мәтін қайтарды ('.$task.').');
         }
@@ -69,23 +69,43 @@ class GeminiClient implements AiClient
 
     public function video(string $task, array $parts, array $options, string $targetAbsPath): void
     {
-        $delivery = config('services.gemini.video_delivery', 'uri');
-        $format = array_filter([
+        $delivery = config('services.gemini.video_delivery', 'uri') === 'inline' ? 'inline' : 'uri';
+        $format = [
             'type' => 'video',
             'aspect_ratio' => $options['aspect_ratio'] ?? '16:9',
             'resolution' => $options['resolution'] ?? '720p',
+            // Gemini Omni Flash: "3s" … "15s"
             'duration' => max(3, min(15, (int) ($options['duration'] ?? 8))).'s',
-            'delivery' => $delivery === 'uri' ? 'uri' : null,
-        ]);
+            'delivery' => $delivery,
+        ];
 
-        $json = $this->interact([
+        $body = [
             'model' => config('services.gemini.video_model'),
             'input' => Part::toApi($parts),
-            'store' => $delivery === 'uri',
             'response_format' => $format,
-        ], (int) config('services.gemini.video_timeout', 1500));
+        ];
+        // Background режимі: сұраныс бірден id қайтарады, біз дайын болғанша сұрап тұрамыз
+        // (ұзақ HTTP байланысы үзіліп, видео жоғалып кетпейді). Background үшін store=true керек.
+        $background = (bool) config('services.gemini.video_background', true);
+        $body['store'] = $background || $delivery === 'uri';
+        if ($background) {
+            $body['background'] = true;
+        }
 
-        foreach ($this->contents($json) as $c) {
+        $timeout = (int) config('services.gemini.video_timeout', 1500);
+        try {
+            $json = $this->interact($body, $timeout);
+        } catch (\RuntimeException $e) {
+            // Модель background режимін қолдамаса — әдеттегі (синхронды) сұраныспен қайталаймыз.
+            if (! $background || ! preg_match('/\(400\).*background/is', $e->getMessage())) {
+                throw $e;
+            }
+            unset($body['background']);
+            $body['store'] = $delivery === 'uri';
+            $json = $this->interact($body, $timeout);
+        }
+
+        foreach (array_reverse($this->contents($json)) as $c) {
             if (($c['type'] ?? '') !== 'video') {
                 continue;
             }
@@ -98,14 +118,15 @@ class GeminiClient implements AiClient
                 return;
             }
         }
-        $text = collect($this->contents($json))->where('type', 'text')->pluck('text')->implode(' ');
+        $text = $this->outputText($json);
         throw new \RuntimeException('Модель видео қайтармады'.($text ? ': '.mb_substr($text, 0, 400) : '.'));
     }
 
     public function reviewVideo(string $task, string $videoAbsPath, array $parts): string
     {
         $size = filesize($videoAbsPath);
-        if ($size <= 14 * 1024 * 1024) {
+        // Inline сұраныс көлемі шектеулі (base64 ~33% үлкейтеді), үлкен видео Files API арқылы жіберіледі.
+        if ($size <= 10 * 1024 * 1024) {
             $video = ['type' => 'video', 'data' => base64_encode(file_get_contents($videoAbsPath)), 'mime_type' => 'video/mp4'];
         } else {
             $video = ['type' => 'video', 'uri' => $this->uploadFile($videoAbsPath, 'video/mp4'), 'mime_type' => 'video/mp4'];
@@ -115,9 +136,10 @@ class GeminiClient implements AiClient
             'model' => config('services.gemini.review_model') ?: config('services.gemini.text_model'),
             'input' => array_merge([$video], Part::toApi($parts)),
             'store' => false,
+            'response_format' => ['type' => 'text', 'mime_type' => 'application/json'],
         ], 420);
 
-        $text = collect($this->contents($json))->where('type', 'text')->pluck('text')->filter()->implode("\n");
+        $text = $this->outputText($json);
         if (trim($text) === '') {
             throw new \RuntimeException('Видео-тексеруші бос жауап қайтарды.');
         }
@@ -128,6 +150,9 @@ class GeminiClient implements AiClient
 
     private function http(int $timeout): PendingRequest
     {
+        if (! config('services.gemini.key')) {
+            throw new \RuntimeException('GEMINI_API_KEY .env файлында көрсетілмеген (немесе демо-режим үшін STUDIO_FAKE_AI=true қойыңыз).');
+        }
         $headers = ['x-goog-api-key' => config('services.gemini.key')];
         if ($rev = config('services.gemini.api_revision')) {
             $headers['Api-Revision'] = $rev;
@@ -153,20 +178,24 @@ class GeminiClient implements AiClient
         $response = $this->http($timeout)->post($this->base.'/v1beta/interactions', $body);
         $json = $this->check($response);
 
-        // Ұзақ (background) жауап болса — дайын болғанша сұрап тұрамыз.
+        // Background (немесе әлі аяқталмаған) жауап болса — дайын болғанша сұрап тұрамыз.
         $deadline = time() + $timeout;
-        while (in_array($json['status'] ?? 'completed', ['in_progress', 'queued', 'running', 'pending'], true)) {
-            if (time() > $deadline || empty($json['id'])) {
-                throw new \RuntimeException('Gemini жауабы уақытында дайын болмады.');
+        while (in_array($json['status'] ?? 'completed', ['in_progress', 'queued'], true)) {
+            if (empty($json['id'])) {
+                throw new \RuntimeException('Gemini жауабында interaction id жоқ, нәтижені күту мүмкін емес.');
             }
-            sleep(10);
+            if (time() > $deadline) {
+                throw new \RuntimeException('Gemini жауабы уақытында дайын болмады (interaction '.$json['id'].').');
+            }
+            sleep((int) config('services.gemini.poll_interval', 10));
             $json = $this->check($this->http(120)->get($this->base.'/v1beta/interactions/'.$json['id']));
         }
 
         $status = $json['status'] ?? 'completed';
-        if (in_array($status, ['failed', 'cancelled', 'incomplete'], true)) {
-            $msg = data_get($json, 'error.message') ?? data_get($json, 'status_details') ?? $status;
-            throw new \RuntimeException('Gemini тапсырмасы аяқталмады: '.(is_string($msg) ? $msg : json_encode($msg, JSON_UNESCAPED_UNICODE)));
+        if (in_array($status, ['failed', 'cancelled', 'incomplete', 'budget_exceeded', 'requires_action'], true)) {
+            $msg = data_get($json, 'errors.0.message') ?? data_get($json, 'error.message')
+                ?? collect($json['steps'] ?? [])->pluck('error.message')->filter()->first() ?? $status;
+            throw new \RuntimeException('Gemini тапсырмасы аяқталмады ('.$status.'): '.(is_string($msg) ? $msg : json_encode($msg, JSON_UNESCAPED_UNICODE)));
         }
 
         return $json;
@@ -185,7 +214,21 @@ class GeminiClient implements AiClient
         return $json;
     }
 
-    /** Жауаптан модельдің шығыс бөліктерін жинау (steps[] / outputs[] / candidates[] пішіндері). */
+    /** Модельдің мәтіндік жауабы. */
+    private function outputText(array $json): string
+    {
+        $text = collect($this->contents($json))->where('type', 'text')->pluck('text')->filter()->implode("\n");
+        if (trim($text) === '' && is_string($json['output_text'] ?? null)) {
+            $text = $json['output_text'];
+        }
+        return $text;
+    }
+
+    /**
+     * Жауаптан модельдің шығыс бөліктерін жинау.
+     * Interactions API: steps[] (type=model_output → content[]), сонымен бірге output_text/output_image/output_video.
+     * Ескі пішіндер (outputs[], candidates[]) де түсініледі.
+     */
     private function contents(array $json): array
     {
         $items = [];
@@ -200,6 +243,13 @@ class GeminiClient implements AiClient
             foreach ($json['outputs'] ?? [] as $c) {
                 if (($c['type'] ?? '') !== 'thought') {
                     $items[] = $c;
+                }
+            }
+        }
+        if (! $items) {
+            foreach (['output_video', 'output_image'] as $key) {
+                if (is_array($json[$key] ?? null)) {
+                    $items[] = $json[$key] + ['type' => $key === 'output_video' ? 'video' : 'image'];
                 }
             }
         }
@@ -241,16 +291,24 @@ class GeminiClient implements AiClient
             if (time() > $deadline) {
                 throw new \RuntimeException('Gemini файлы уақытында дайын болмады.');
             }
-            sleep(5);
+            sleep(max(1, (int) config('services.gemini.poll_interval', 10) / 2));
         }
     }
 
     private function downloadFile(string $uri, string $target): void
     {
         $name = $this->fileName($uri);
-        $this->waitActive($name);
+        // Жасалған файл бірден дайын болмауы мүмкін: ACTIVE күйін күтеміз (метадерек қолжетімсіз болса — тікелей жүктейміз).
+        try {
+            $this->waitActive($name);
+        } catch (\RuntimeException $e) {
+            if (str_contains($e->getMessage(), 'FAILED')) {
+                throw $e;
+            }
+        }
 
-        $url = $this->base.'/v1beta/'.$name.':download?alt=media&key='.urlencode((string) config('services.gemini.key'));
+        // GET /v1beta/files/{id}:download?alt=media (кілт тақырыпта жіберіледі, URL-де емес)
+        $url = $this->base.'/v1beta/'.$name.':download?alt=media';
         $response = Http::withHeaders(['x-goog-api-key' => config('services.gemini.key')])
             ->timeout(600)->retry(3, 10000, throw: false)
             ->withOptions(['sink' => $target])->get($url);

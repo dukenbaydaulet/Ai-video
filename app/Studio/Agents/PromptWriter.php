@@ -51,7 +51,8 @@ class PromptWriter extends Agent
             .self::sceneBrief($p, $s)."\n\n"
             ."Prompt rules: describe subject + appearance (consistent with references), precise action over time, setting, camera shot and movement, lighting, mood, color, "
             ."and sound (ambient audio, sound effects; dialogue lines in quotes in their ORIGINAL language with the speaker). Fit the action into {$s->duration} seconds. "
-            ."No on-screen text, subtitles or watermarks. 80–200 words.\n"
+            ."It must be ONE single unbroken continuous shot (state it explicitly, e.g. \"In a single unbroken continuous shot, no scene cuts\"). "
+            ."No on-screen text, subtitles or watermarks (say so explicitly). If there is no dialogue, say \"No dialogue or voiceover.\" 80–200 words.\n"
             ."Also describe the START FRAME (the very first frame of the clip) precisely for an image generator.\n"
             ."Return ONLY JSON: {\"video_prompt\": \"...\", \"frame_description\": \"...\", \"notes\": \"short note in Kazakh\"}")],
             self::characterRefs($s));
