@@ -10,14 +10,13 @@ use App\Studio\Agents\PhotoReviewer;
 use App\Studio\Agents\PromptReviewer;
 use App\Studio\Agents\PromptWriter;
 use App\Studio\Agents\Screenwriter;
-use App\Studio\Agents\VideoAgent;
-use App\Studio\Agents\VideoReviewer;
 use App\Studio\Ai\AiClient;
 use Illuminate\Support\Str;
 
 /**
  * Конвейер: әр шақыру бір ғана "жұмыс бірлігін" орындайды (бір фото, бір кадр, т.б.).
  * Нәтиже бірден ДҚ-ға жазылады, сондықтан үзілген жерден жалғасады.
+ * Соңғы нәтиже: әр кадрдың бастапқы суреті мен видео промпты (видеоны пайдаланушы өзі жасайды).
  */
 class Pipeline
 {
@@ -60,19 +59,7 @@ class Pipeline
             return true;
         }
 
-        // 6–7. Видео-агент және видео-тексеруші: әр кадр жеке, тексеру циклімен.
-        $scene = $p->scenes()->whereIn('status', ['ready', 'video_generated'])->first();
-        if ($scene) {
-            if ($scene->status === 'ready') {
-                $p->setTask('video', "Кадр {$scene->number}: видео жасау");
-                (new VideoAgent($this->ai))->generate($p, $scene);
-            } else {
-                $p->setTask('video_review', "Кадр {$scene->number}: видео тексеру");
-                (new VideoReviewer($this->ai))->review($p, $scene);
-            }
-            return true;
-        }
-
+        // Видео жасалмайды: «ready» — кадрдың соңғы күйі (сурет + тексерілген промпт).
         return false;
     }
 

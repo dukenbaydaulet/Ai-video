@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Storage;
 
 /**
  * Демо-режим (STUDIO_FAKE_AI=true): API кілтінсіз бүкіл конвейерді көрсету үшін.
- * Мәтіндер шаблоннан, суреттер GD арқылы, видео resources/demo/demo.mp4 файлынан алынады.
+ * Мәтіндер шаблоннан, суреттер GD арқылы жасалады.
  * Кейбір тексерулер әдейі бірінші әрекетте "қате" табады — қайта жасау циклін көрсету үшін.
  */
 class FakeClient implements AiClient
@@ -87,37 +87,6 @@ class FakeClient implements AiClient
         imagedestroy($img);
 
         return ['data' => $data, 'mime' => 'image/jpeg'];
-    }
-
-    public function video(string $task, array $parts, array $options, string $targetAbsPath): void
-    {
-        $this->pause(2);
-        $demo = resource_path('demo/demo.mp4');
-        if (! is_file($demo)) {
-            throw new \RuntimeException('Демо видео табылмады: resources/demo/demo.mp4');
-        }
-        copy($demo, $targetAbsPath);
-    }
-
-    public function reviewVideo(string $task, string $videoAbsPath, array $parts): string
-    {
-        $this->pause();
-        $all = collect($parts)->where('type', 'text')->pluck('text')->implode("\n");
-        $fail = str_contains($all, 'Scene #2') && str_contains($all, 'Attempt: 1');
-
-        return json_encode($fail ? [
-            'approved' => false,
-            'score' => 52,
-            'issues' => ['Кейіпкердің шаш үлгісі референстен өзгеше', 'Камера қозғалысы промптта жазылғандай баяу емес'],
-            'fix_instructions' => 'Keep the exact hairstyle from the reference images. Use a slow, steady dolly-in camera move.',
-            'summary' => 'Демо: бірінші нұсқада сәйкессіздік табылды, қайта жасау керек.',
-        ] : [
-            'approved' => true,
-            'score' => 88,
-            'issues' => [],
-            'fix_instructions' => '',
-            'summary' => 'Демо: видео промптқа және кейіпкерге сай.',
-        ], JSON_UNESCAPED_UNICODE);
     }
 
     // ------------------------------------------------------------------

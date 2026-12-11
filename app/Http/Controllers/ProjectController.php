@@ -24,7 +24,7 @@ class ProjectController
                 'title' => $p->title,
                 'status' => $p->status,
                 'scenes' => $p->scenes_count,
-                'videos' => $p->scenes()->whereIn('status', ['done', 'warning'])->count(),
+                'ready' => $p->scenes()->whereIn('status', Presenter::FINISHED)->count(),
                 'current_task' => $p->current_task,
                 'cover' => Presenter::url($p, $cover),
                 'created_at' => $p->created_at?->format('d.m.Y H:i'),
@@ -128,21 +128,19 @@ class ProjectController
     public function regenerateScene(Request $r, Project $project, Scene $scene)
     {
         abort_unless($scene->project_id === $project->id, 404);
-        $v = $r->validate(['mode' => 'required|in:video,frame,full', 'note' => 'nullable|string|max:2000']);
+        $v = $r->validate(['mode' => 'required|in:frame,full', 'note' => 'nullable|string|max:2000'], [
+            'mode.*' => 'Қайта жасау тәсілін таңдаңыз.',
+            'note.max' => 'Ескерту 2000 таңбадан аспауы керек.',
+        ]);
         $note = trim((string) ($v['note'] ?? '')) ?: null;
 
-        $reset = ['video_attempts' => 0, 'video_note' => null, 'video_review' => null];
-        if ($note !== null) {
-            $reset['user_note'] = $note;
-        }
-        $label = match ($v['mode']) {
-            'video' => ['status' => 'ready'] + $reset,
+        $reset = $note !== null ? ['user_note' => $note] : [];
+        $scene->forceFill(match ($v['mode']) {
             'frame' => ['status' => 'prompted', 'frame_attempts' => 0, 'frame_note' => $note] + $reset,
             'full' => ['status' => 'new', 'frame_attempts' => 0, 'frame_note' => null, 'prompt_review' => null] + $reset,
-        };
-        $scene->forceFill($label)->save();
+        })->save();
 
-        $what = ['video' => 'видеосы', 'frame' => 'бастапқы кадры мен видеосы', 'full' => 'промпты, кадры және видеосы'][$v['mode']];
+        $what = ['frame' => 'бастапқы кадры', 'full' => 'промпты мен кадры'][$v['mode']];
         $project->log('system', "Кадр {$scene->number}: $what қайта жасауға қойылды".($note ? " (ескерту: $note)" : '').'.', 'info', $scene->id);
         $this->ensureRunning($project);
 
@@ -172,23 +170,29 @@ class ProjectController
         return response()->file(Storage::path($path), ['Cache-Control' => 'private, max-age=86400']);
     }
 
+    /** Барлық дайын кадр суреттері мен видео промпттары бір архивте. */
     public function zip(Project $project)
     {
-        $scenes = $project->scenes()->whereNotNull('video_path')->get();
-        abort_if($scenes->isEmpty(), 404, 'Әзірге видео жоқ.');
+        $scenes = $project->scenes()->whereNotNull('prompt')->get();
+        abort_if($scenes->isEmpty(), 404, 'Әзірге дайын кадр жоқ.');
 
         $tmp = tempnam(sys_get_temp_dir(), 'studio').'.zip';
         $zip = new \ZipArchive();
         $zip->open($tmp, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
         foreach ($scenes as $s) {
-            if (Storage::exists($s->video_path)) {
-                $zip->addFile(Storage::path($s->video_path), sprintf('scene-%02d.mp4', $s->number));
+            $name = sprintf('scene-%02d', $s->number);
+            if ($s->frame_path && Storage::exists($s->frame_path)) {
+                $zip->addFile(Storage::path($s->frame_path), $name.'.'.pathinfo($s->frame_path, PATHINFO_EXTENSION));
             }
+            $zip->addFromString($name.'.txt', (string) $s->prompt);
         }
-        $zip->addFromString('prompts.txt', $scenes->map(fn ($s) => "=== Кадр {$s->number}: {$s->title} ({$s->duration} с)\n{$s->prompt}\n")->implode("\n"));
+        $zip->addFromString('prompts.txt', $scenes->map(fn ($s) => sprintf(
+            "=== Кадр %d: %s (%s с, %s)\nБастапқы кадр: scene-%02d\n%s\n",
+            $s->number, $s->title, $s->duration, $project->aspect_ratio, $s->number, $s->prompt
+        ))->implode("\n"));
         $zip->close();
 
-        return response()->download($tmp, Str::slug($project->title ?: 'project').'-videos.zip')->deleteFileAfterSend();
+        return response()->download($tmp, Str::slug($project->title ?: 'project').'-frames-prompts.zip')->deleteFileAfterSend();
     }
 
     private function ensureRunning(Project $project): void

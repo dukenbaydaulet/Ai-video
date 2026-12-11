@@ -15,8 +15,8 @@ use Illuminate\Support\Facades\Storage;
  *  - сурет:       POST /v1/images/edits     — референс суреттер болса (services.openai.image_model)
  *                 POST /v1/images/generations — суретсіз
  *
- * OpenAI Videos API (Sora) 2026 жылғы 24 қыркүйекте жабылды, ал OpenAI модельдері видео қабылдамайды.
- * Сондықтан видео жасау мен видеоны тексеру Gemini арқылы қалады (RoutedClient қараңыз).
+ * OpenAI Videos API (Sora) 2026 жылғы 24 қыркүйекте жабылды, сондықтан студия видео жасамайды:
+ * әр кадрға бастапқы сурет пен видео промпт дайындалады, видеоны пайдаланушы өзі басқа сервисте жасайды.
  */
 class OpenAiClient implements AiClient
 {
@@ -125,16 +125,6 @@ class OpenAiClient implements AiClient
             throw new \RuntimeException('OpenAI сурет қайтармады ('.$task.').');
         }
         return ['data' => base64_decode($b64), 'mime' => 'image/png'];
-    }
-
-    public function video(string $task, array $parts, array $options, string $targetAbsPath): void
-    {
-        throw new \RuntimeException('OpenAI қазір видео жасамайды (Videos API 2026 жылы жабылды). Видео үшін GEMINI_API_KEY қойыңыз.');
-    }
-
-    public function reviewVideo(string $task, string $videoAbsPath, array $parts): string
-    {
-        throw new \RuntimeException('OpenAI модельдері видеоны қарай алмайды. Видео-тексеруші үшін GEMINI_API_KEY қойыңыз.');
     }
 
     /** Кадр пішіміне сай сурет өлшемі (екі жағы 16-ға бөлінеді, 1:3…3:1 аралығында). */

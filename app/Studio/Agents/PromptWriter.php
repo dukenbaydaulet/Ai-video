@@ -46,8 +46,8 @@ class PromptWriter extends Agent
     {
         $this->log($p, "Кадр {$s->number}: видео промпт жазып жатырмын…", 'info', $s->id);
 
-        $parts = array_merge([Part::text("You are the PROMPT WRITER agent of an AI video studio. Write a production-ready ENGLISH prompt for the video model Gemini Omni Flash "
-            ."which will generate this scene as ONE continuous clip, starting from a start-frame image and using character reference images.\n\n"
+        $parts = array_merge([Part::text("You are the PROMPT WRITER agent of an AI video studio. Write a production-ready ENGLISH prompt for a modern image-to-video AI model "
+            ."(the user will paste it into a video service of their choice) which will generate this scene as ONE continuous clip, starting from a start-frame image and using character reference images.\n\n"
             .self::sceneBrief($p, $s)."\n\n"
             ."Prompt rules: describe subject + appearance (consistent with references), precise action over time, setting, camera shot and movement, lighting, mood, color, "
             ."and sound (ambient audio, sound effects; dialogue lines in quotes in their ORIGINAL language with the speaker). Fit the action into {$s->duration} seconds. "

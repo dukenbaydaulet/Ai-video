@@ -2,16 +2,14 @@
 
 namespace Tests\Unit;
 
-use App\Studio\Ai\GeminiClient;
 use App\Studio\Ai\OpenAiClient;
 use App\Studio\Ai\Part;
-use App\Studio\Ai\RoutedClient;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
-/** OpenAI Responses және Images API сұраныстарының пішімі, провайдерлерді бөлу. */
+/** OpenAI Responses және Images API сұраныстарының пішімі. */
 class OpenAiClientTest extends TestCase
 {
     private const BASE = 'https://api.openai.com';
@@ -109,36 +107,5 @@ class OpenAiClientTest extends TestCase
         config(['services.openai.key' => null]);
         $this->expectExceptionMessage('OPENAI_API_KEY');
         (new OpenAiClient())->text('screenwriter', [Part::text('x')]);
-    }
-
-    public function test_routed_client_sends_text_and_images_to_openai_and_video_to_gemini(): void
-    {
-        config(['services.gemini.key' => 'g-key', 'services.gemini.base_url' => 'https://generativelanguage.googleapis.com']);
-        Http::fake([
-            self::BASE.'/v1/responses' => Http::response(['status' => 'completed', 'output' => [
-                ['type' => 'message', 'content' => [['type' => 'output_text', 'text' => '{}']]],
-            ]]),
-            'https://generativelanguage.googleapis.com/*' => Http::response(['status' => 'completed', 'steps' => [
-                ['type' => 'model_output', 'content' => [['type' => 'text', 'text' => '{"passed":true}']]],
-            ]]),
-        ]);
-
-        $c = new RoutedClient();
-        $c->text('screenwriter', [Part::text('x')]);
-        $tmp = tempnam(sys_get_temp_dir(), 'v');
-        file_put_contents($tmp, str_repeat('0', 2000));
-        $this->assertSame('{"passed":true}', $c->reviewVideo('video_review', $tmp, [Part::text('check')]));
-        @unlink($tmp);
-
-        Http::assertSent(fn (Request $r) => str_starts_with($r->url(), self::BASE.'/v1/responses'));
-        Http::assertSent(fn (Request $r) => str_contains($r->url(), '/v1beta/interactions') && $r->hasHeader('x-goog-api-key', 'g-key'));
-        $this->assertSame('openai', RoutedClient::provider('image'));
-        $this->assertSame('gemini', RoutedClient::provider('video'));
-    }
-
-    public function test_openai_cannot_make_video(): void
-    {
-        $this->expectExceptionMessage('GEMINI_API_KEY');
-        (new OpenAiClient())->video('video', [Part::text('x')], [], '/tmp/x.mp4');
     }
 }

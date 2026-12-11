@@ -29,10 +29,7 @@ export const sceneStatus = {
     new: { label: 'Промпт күтуде', tone: 'muted' },
     prompted: { label: 'Кадр суреті жасалуда', tone: 'work' },
     framed: { label: 'Промпт тексерілуде', tone: 'work' },
-    ready: { label: 'Видео кезегінде', tone: 'muted' },
-    video_generated: { label: 'Видео тексерілуде', tone: 'work' },
-    done: { label: 'Дайын', tone: 'ok' },
-    warning: { label: 'Ескертумен дайын', tone: 'warn' },
+    ready: { label: 'Дайын', tone: 'ok' },
 };
 
 // Агенттердің белгішелері (Icon.vue атаулары).
@@ -65,8 +62,6 @@ export const agentHints = {
     photo_review: 'Суреттерді түпнұсқамен салыстырады',
     prompt: 'Әр кадрға промпт пен бастапқы сурет жасайды',
     prompt_review: 'Промптты түзетіп, кадрды тексереді',
-    video: 'Промпт пен суреттен видео жасайды',
-    video_review: 'Видеоны қарап, қажет болса қайта жасатады',
 };
 
 export const scoreTone = (s) => (s >= 80 ? 'tone-ok' : s >= 70 ? 'tone-warn' : 'tone-bad');

@@ -85,7 +85,7 @@ function act(url, data = {}, done = null) {
 const start = () => act(`/projects/${p.value.id}/start`, {}, p.value.status === 'draft' ? 'Жоба іске қосылды' : 'Жұмыс жалғастырылды');
 const pause = () => act(`/projects/${p.value.id}/pause`, {}, 'Жоба тоқтатылды');
 function destroy() {
-    if (confirm(`«${p.value.title}» жобасын барлық суреті мен видеосымен бірге жою керек пе? Мұны қайтару мүмкін емес.`)) {
+    if (confirm(`«${p.value.title}» жобасын барлық суреті мен промптымен бірге жою керек пе? Мұны қайтару мүмкін емес.`)) {
         alive = false;
         clearTimeout(timer);
         router.delete(`/projects/${p.value.id}`);
@@ -95,9 +95,8 @@ function destroy() {
 // ---------------------------------------------------------------- қайта жасау диалогы
 const dialog = ref(null); // { kind: 'scene'|'photo', target, mode, note }
 const modes = [
-    { key: 'video', icon: 'refresh', title: 'Тек видео', text: 'Промпт пен бастапқы кадр сақталады, видео қайта жасалады.', needsPrompt: true },
-    { key: 'frame', icon: 'image', title: 'Кадр + видео', text: 'Бастапқы кадр суреті мен видео қайта жасалады.', needsPrompt: true },
-    { key: 'full', icon: 'prompt', title: 'Бәрін басынан', text: 'Промпт, бастапқы кадр және видео қайта жасалады.' },
+    { key: 'frame', icon: 'image', title: 'Тек кадр суреті', text: 'Промпт сақталады, бастапқы кадр суреті қайта жасалады.', needsPrompt: true },
+    { key: 'full', icon: 'prompt', title: 'Промпт + кадр', text: 'Видео промпт пен бастапқы кадр суреті басынан жасалады.' },
 ];
 const regenScene = (scene, mode) => (dialog.value = { kind: 'scene', target: scene, mode, note: '' });
 const regenPhoto = (photo) => (dialog.value = { kind: 'photo', target: photo, note: '' });
@@ -131,8 +130,8 @@ const photoQueue = computed(() =>
 const photoWorking = (photo) => running.value && ['photo', 'photo_review'].includes(p.value.current_agent) && photoQueue.value[0]?.id === photo.id;
 const originalIndex = (id) => s.originals.findIndex((o) => o.id === id) + 1;
 const enhancedOf = (o) => s.enhanced.filter((x) => x.source_photo_id === o.id);
-const doneScenes = computed(() => s.scenes.filter((x) => ['done', 'warning'].includes(x.status)).length);
-const hasVideos = computed(() => s.scenes.some((x) => x.video_url));
+const doneScenes = computed(() => s.scenes.filter((x) => x.status === 'ready').length);
+const hasResults = computed(() => s.scenes.some((x) => x.prompt));
 const photoCount = computed(() => s.enhanced.length + s.characters.reduce((n, c) => n + c.angles.length, 0));
 const problemCount = computed(() => s.logs.filter((l) => l.level === 'error' || l.level === 'warning').length);
 const filteredLogs = computed(() =>
@@ -173,7 +172,6 @@ function filterAgent(key) {
                 <div class="chips">
                     <span class="chip"><Icon name="clock" :size="13" /> {{ p.created_at }}</span>
                     <span class="chip">{{ p.aspect_ratio === '9:16' ? 'Тік 9:16' : 'Көлденең 16:9' }}</span>
-                    <span class="chip">{{ p.resolution }}</span>
                     <span class="chip"><Icon name="film" :size="13" /> {{ doneScenes }}/{{ s.scenes.length }} кадр дайын</span>
                 </div>
             </div>
@@ -183,7 +181,7 @@ function filterAgent(key) {
                 <button v-else-if="p.status !== 'completed'" class="btn lg primary" :disabled="acting" @click="start">
                     <Icon name="play" :size="16" /> {{ p.status === 'draft' ? 'Іске қосу' : 'Жалғастыру' }}
                 </button>
-                <a v-if="hasVideos" class="btn lg" :href="p.zip_url"><Icon name="archive" :size="16" /> Барлық видео (ZIP)</a>
+                <a v-if="hasResults" class="btn lg" :href="p.zip_url"><Icon name="archive" :size="16" /> Кадрлар мен промпттар (ZIP)</a>
                 <button class="btn lg ghost danger icon-only" title="Жобаны жою" aria-label="Жобаны жою" @click="destroy"><Icon name="trash" :size="17" /></button>
             </div>
 
@@ -211,7 +209,7 @@ function filterAgent(key) {
         </div>
         <div v-else-if="p.status === 'completed'" class="banner ok">
             <Icon name="sparkles" :size="20" />
-            <div>Барлық кадр дайын. Видеоларды жеке-жеке немесе ZIP түрінде жүктеп алыңыз. Кез келген кадрды қайта жасауға болады.</div>
+            <div>Барлық кадр дайын. Әр кадрдың суреті мен видео промптын жүктеп алып, видео сервисінде видео жасаңыз. Барлығын ZIP түрінде де жүктеуге болады.</div>
         </div>
 
         <!-- Агенттер -->

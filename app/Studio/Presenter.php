@@ -11,6 +11,9 @@ use App\Studio\Agents\Agent;
 /** Жоба күйін UI үшін JSON-ға айналдыру. */
 class Presenter
 {
+    /** Кадрдың аяқталған күйлері (ескі жобалардағы видео күйлері де осында). */
+    public const FINISHED = ['ready', 'video_generated', 'done', 'warning'];
+
     public static function url(Project $p, ?string $path, bool $download = false): ?string
     {
         if (! $path) {
@@ -104,7 +107,8 @@ class Presenter
             'location' => $s->location,
             'characters' => $s->characters ?: [],
             'duration' => $s->duration,
-            'status' => $s->status,
+            // Ескі жобалардағы видео күйлері енді жай «дайын» болып көрсетіледі.
+            'status' => in_array($s->status, self::FINISHED, true) ? 'ready' : $s->status,
             'user_note' => $s->user_note,
             'prompt' => $s->prompt,
             'original_prompt' => $s->original_prompt,
@@ -112,20 +116,7 @@ class Presenter
             'frame_url' => self::url($p, $s->frame_path),
             'frame_attempts' => $s->frame_attempts,
             'prompt_review' => $s->prompt_review,
-            'video_url' => self::url($p, $s->video_path),
-            'video_download' => self::url($p, $s->video_path, true),
-            'video_attempts' => $s->video_attempts,
-            'video_note' => $s->video_note,
-            'video_review' => $s->video_review,
-            'videos' => collect($s->videos ?: [])->map(fn ($v, $i) => [
-                'url' => self::url($p, $v['path'] ?? null),
-                'download' => self::url($p, $v['path'] ?? null, true),
-                'attempt' => $v['attempt'] ?? null,
-                'version' => $v['version'] ?? ($i + 1),
-                'created_at' => $v['created_at'] ?? null,
-                'note' => $v['note'] ?? null,
-                'review' => $v['review'] ?? null,
-            ])->values(),
+            'frame_download' => self::url($p, $s->frame_path, true),
         ];
     }
 
@@ -140,12 +131,9 @@ class Presenter
             'photo' => [$gen->whereIn('status', ['generated', 'approved', 'warning'])->count(), $gen->count(), null],
             'photo_review' => [$gen->whereIn('status', ['approved', 'warning'])->count(), $gen->count(),
                 ($w = $gen->where('status', 'warning')->count()) ? $w.' ескертумен' : null],
-            'prompt' => [$after(['framed', 'ready', 'video_generated', 'done', 'warning']), $n, null],
-            'prompt_review' => [$after(['ready', 'video_generated', 'done', 'warning']), $n, null],
-            'video' => [$scenes->whereNotNull('video_path')->count(), $n,
-                ($v = $scenes->sum(fn ($s) => count($s->videos ?: []))) ? $v.' нұсқа' : null],
-            'video_review' => [$after(['done', 'warning']), $n,
-                ($w = $after(['warning'])) ? $w.' ескертумен' : null],
+            'prompt' => [$after(['framed', ...self::FINISHED]), $n, null],
+            'prompt_review' => [$after(self::FINISHED), $n,
+                ($w = $scenes->whereIn('status', self::FINISHED)->filter(fn ($s) => ! ($s->prompt_review['frame_ok'] ?? true))->count()) ? $w.' ескертумен' : null],
         ];
 
         $out = [];

@@ -15,8 +15,6 @@ abstract class Agent
         'photo_review' => 'Фото-тексеруші',
         'prompt' => 'Промпт-жазушы',
         'prompt_review' => 'Промпт-тексеруші',
-        'video' => 'Видео-агент',
-        'video_review' => 'Видео-тексеруші',
     ];
 
     public function __construct(protected AiClient $ai)

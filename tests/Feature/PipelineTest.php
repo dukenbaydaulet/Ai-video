@@ -7,7 +7,7 @@ use App\Models\AgentLog;
 use App\Models\Project;
 use App\Studio\Ai\AiClient;
 use App\Studio\Ai\FakeClient;
-use App\Studio\Ai\RoutedClient;
+use App\Studio\Ai\OpenAiClient;
 use App\Studio\Pipeline;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
@@ -27,7 +27,7 @@ class PipelineTest extends TestCase
         return $seen;
     }
 
-    public function test_full_chain_runs_all_seven_agents_in_order_and_completes(): void
+    public function test_full_chain_runs_all_five_agents_in_order_and_ends_with_frames_and_prompts(): void
     {
         $p = $this->makeProject(2);
         Pipeline::start($p);
@@ -36,7 +36,7 @@ class PipelineTest extends TestCase
         $this->assertSame('completed', $p->status, (string) $p->error);
         $this->assertTrue($p->script_done);
         $this->assertSame(
-            ['screenwriter', 'photo', 'photo_review', 'prompt', 'prompt_review', 'video', 'video_review'],
+            ['screenwriter', 'photo', 'photo_review', 'prompt', 'prompt_review'],
             $this->agentsInLogOrder($p)
         );
 
@@ -45,11 +45,11 @@ class PipelineTest extends TestCase
         $this->assertSame(2, $p->photos()->where('kind', 'enhanced')->where('status', 'approved')->count());
 
         foreach ($p->scenes as $s) {
-            $this->assertSame('done', $s->status);
+            $this->assertSame('ready', $s->status);
             $this->assertNotEmpty($s->prompt);
             $this->assertTrue(Storage::exists($s->frame_path));
-            $this->assertTrue(Storage::exists($s->video_path));
-            $this->assertTrue($s->video_review['passed']);
+            $this->assertNull($s->video_path, 'видео жасалмауы керек');
+            $this->assertTrue($s->prompt_review['approved']);
         }
         $this->assertTrue(Cache::lock(AdvanceProject::lockName($p->id), 1)->get(), 'аяқталғаннан кейін құлып бос болуы керек');
     }
@@ -67,24 +67,19 @@ class PipelineTest extends TestCase
             $this->assertCount(1, $ph->history);
             $this->assertFalse($ph->history[0]['review']['passed']);
         }
-
-        // Демо видео-тексеруші 2-кадрды 1-әрекетте қабылдамайды → түзету нұсқауымен қайта жасалады.
-        $s2 = $p->scenes()->where('number', 2)->first();
-        $this->assertSame(2, $s2->video_attempts);
-        $this->assertCount(2, $s2->videos);
-        $this->assertFalse($s2->videos[0]['review']['passed']);
-        $this->assertTrue($s2->videos[1]['review']['passed']);
-        $this->assertNotEmpty($s2->videos[1]['note'], 'екінші нұсқа тексерушінің нұсқауымен жасалуы керек');
-        $this->assertSame([1, 2], array_column($s2->videos, 'version'));
     }
 
-    public function test_video_reviewer_gives_up_after_max_attempts_with_warning(): void
+    public function test_prompt_reviewer_sends_bad_frame_back_then_finishes_with_warning(): void
     {
-        config(['studio.video_max_attempts' => 2]);
+        config(['studio.frame_max_attempts' => 2]);
         $this->app->bind(AiClient::class, fn () => new class extends FakeClient {
-            public function reviewVideo(string $task, string $videoAbsPath, array $parts): string
+            public function text(string $task, array $parts): string
             {
-                return json_encode(['approved' => false, 'score' => 30, 'issues' => ['жаман'], 'fix_instructions' => 'fix it', 'summary' => 'x']);
+                if ($task !== 'prompt_review') {
+                    return parent::text($task, $parts);
+                }
+                return json_encode(['approved' => true, 'issues' => ['кейіпкер ұқсамайды'], 'fixed_prompt' => '',
+                    'frame_ok' => false, 'frame_fix' => 'make the face match', 'summary' => 'x']);
             }
         });
 
@@ -94,15 +89,15 @@ class PipelineTest extends TestCase
 
         $this->assertSame('completed', $p->status);
         foreach ($p->scenes as $s) {
-            $this->assertSame('warning', $s->status);
-            $this->assertSame(2, $s->video_attempts);
+            $this->assertSame('ready', $s->status);
+            $this->assertSame(2, $s->frame_attempts);
         }
     }
 
     public function test_missing_api_key_fails_project_with_logged_error_instead_of_hanging(): void
     {
         config(['studio.fake' => false, 'services.openai.key' => null, 'studio.max_step_failures' => 1]);
-        $this->app->bind(AiClient::class, fn () => new RoutedClient());
+        $this->app->bind(AiClient::class, fn () => new OpenAiClient());
 
         $p = $this->makeProject(1);
         Pipeline::start($p);
@@ -158,20 +153,24 @@ class PipelineTest extends TestCase
         $this->assertNull($p->run_token);
     }
 
-    public function test_regenerate_scene_with_note_reruns_video_and_keeps_history(): void
+    public function test_regenerate_scene_frame_and_full_modes(): void
     {
         $p = $this->makeProject(1);
         Pipeline::start($p);
         $scene = $p->scenes()->first();
-        $before = count($scene->videos);
+        $oldFrame = $scene->frame_path;
 
-        $this->post(route('scenes.regenerate', [$p, $scene]), ['mode' => 'video', 'note' => 'камера баяу'])->assertRedirect();
-
+        $this->post(route('scenes.regenerate', [$p, $scene]), ['mode' => 'frame', 'note' => 'күн батқанда'])->assertRedirect();
         $scene->refresh();
-        $this->assertSame('done', $scene->status);
-        $this->assertSame('камера баяу', $scene->user_note);
-        $this->assertCount($before + 1, $scene->videos);
+        $this->assertSame('ready', $scene->status);
+        $this->assertSame('күн батқанда', $scene->user_note);
+        $this->assertNotSame($oldFrame, $scene->frame_path);
         $this->assertSame('completed', $p->fresh()->status);
+
+        $this->post(route('scenes.regenerate', [$p, $scene]), ['mode' => 'full'])->assertRedirect();
+        $this->assertSame('ready', $scene->fresh()->status);
+
+        $this->post(route('scenes.regenerate', [$p, $scene]), ['mode' => 'video'])->assertSessionHasErrors('mode');
     }
 
     public function test_regenerate_photo_endpoint(): void
@@ -204,10 +203,19 @@ class PipelineTest extends TestCase
         $this->assertSame('completed', $p->status);
 
         $state = $this->getJson(route('projects.state', $p))->assertOk()->json();
-        $this->assertCount(7, $state['agents']);
+        $this->assertCount(5, $state['agents']);
         foreach ($state['agents'] as $a) {
             $this->assertSame('done', $a['state'], $a['key']);
         }
-        $this->get(route('projects.zip', $p))->assertOk();
+        $this->assertSame('ready', $state['scenes'][0]['status']);
+        $this->assertNotEmpty($state['scenes'][0]['frame_download']);
+
+        $zip = $this->get(route('projects.zip', $p))->assertOk();
+        $za = new \ZipArchive();
+        $za->open($zip->baseResponse->getFile()->getPathname());
+        $names = collect(range(0, $za->numFiles - 1))->map(fn ($i) => $za->getNameIndex($i))->all();
+        $this->assertContains('prompts.txt', $names);
+        $this->assertContains('scene-01.txt', $names);
+        $this->assertNotEmpty(preg_grep('/^scene-01\.(jpg|png)$/', $names));
     }
 }

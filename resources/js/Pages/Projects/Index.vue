@@ -87,9 +87,9 @@ const canSubmit = computed(() => !form.processing && !preparing.value && form.ti
 const stats = computed(() => ({
     total: props.projects.length,
     running: props.projects.filter((p) => p.status === 'running').length,
-    videos: props.projects.reduce((n, p) => n + p.videos, 0),
+    ready: props.projects.reduce((n, p) => n + p.ready, 0),
 }));
-const percent = (p) => (p.scenes ? Math.round((p.videos / p.scenes) * 100) : p.status === 'completed' ? 100 : 0);
+const percent = (p) => (p.scenes ? Math.round((p.ready / p.scenes) * 100) : p.status === 'completed' ? 100 : 0);
 
 // Жұмыс істеп тұрған жобалар болса, тізімді жаңартып тұру.
 let timer;
@@ -111,13 +111,13 @@ onBeforeUnmount(() => {
     <main class="container page">
         <section class="intro">
             <div>
-                <h1>Сценарий мен фотодан — дайын видео</h1>
-                <p class="muted">Сценарий жазып, 1–10 фото жүктеңіз. 7 агент сценарийді кадрларға бөліп, суреттерді жақсартады, промпт жазып, әр кадрдың видеосын жасайды және тексереді.</p>
+                <h1>Сценарий мен фотодан — видеоға дайын кадрлар</h1>
+                <p class="muted">Сценарий жазып, 1–10 фото жүктеңіз. 5 агент сценарийді кадрларға бөліп, суреттерді жақсартады, әр кадрға бастапқы сурет пен видео промпт жасап, оларды тексереді. Видеоны дайын сурет пен промпт арқылы кез келген видео сервисінде жасайсыз.</p>
             </div>
             <div class="stats">
                 <div class="stat"><b>{{ stats.total }}</b><span>жоба</span></div>
                 <div class="stat"><b>{{ stats.running }}</b><span>жұмыста</span></div>
-                <div class="stat"><b>{{ stats.videos }}</b><span>дайын кадр</span></div>
+                <div class="stat"><b>{{ stats.ready }}</b><span>дайын кадр</span></div>
             </div>
         </section>
 
@@ -126,7 +126,7 @@ onBeforeUnmount(() => {
             <div>
                 <b>API кілті орнатылмаған.</b> <code>.env</code> файлына
                 <template v-for="(k, i) in studio.missing" :key="k"><span v-if="i">, </span><code>{{ k }}=...</code></template>
-                жазып, start.bat-ты қайта іске қосыңыз. Мәтін мен суретті OpenAI, видеоны Gemini жасайды.
+                жазып, start.bat-ты қайта іске қосыңыз.
                 Кілтсіз тексеру үшін <code>STUDIO_FAKE_AI=true</code> (демо-режим) қойыңыз.
             </div>
         </div>
@@ -192,13 +192,6 @@ onBeforeUnmount(() => {
                                 </button>
                             </div>
                         </div>
-                        <div class="field">
-                            <span>Сапа</span>
-                            <div class="seg">
-                                <button type="button" :class="{ on: form.resolution === '720p' }" @click="form.resolution = '720p'">720p</button>
-                                <button type="button" :class="{ on: form.resolution === '1080p' }" @click="form.resolution = '1080p'">1080p</button>
-                            </div>
-                        </div>
                     </div>
                     <label class="switch">
                         <input v-model="form.autostart" type="checkbox" />
@@ -235,7 +228,7 @@ onBeforeUnmount(() => {
                     </div>
                     <div class="body">
                         <h3>{{ p.title }}</h3>
-                        <div class="small muted">{{ p.created_at }} · {{ p.videos }}/{{ p.scenes }} кадр дайын</div>
+                        <div class="small muted">{{ p.created_at }} · {{ p.ready }}/{{ p.scenes }} кадр дайын</div>
                         <div class="bar" :class="{ live: p.status === 'running' }"><i :style="{ width: percent(p) + '%' }"></i></div>
                         <div v-if="p.status === 'running' && p.current_task" class="small tone-work clamp-1"><span class="spinner xs"></span> {{ p.current_task }}</div>
                     </div>
