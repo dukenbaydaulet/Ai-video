@@ -1,6 +1,8 @@
+import { reactive } from 'vue';
+
 // Ортақ мәтіндер мен көмекші функциялар.
 export const projectStatus = {
-    draft: { label: 'Жоба', tone: 'muted' },
+    draft: { label: 'Іске қосылмаған', tone: 'muted' },
     running: { label: 'Жұмыс істеп жатыр', tone: 'work' },
     paused: { label: 'Тоқтатылған', tone: 'warn' },
     completed: { label: 'Дайын', tone: 'ok' },
@@ -33,15 +35,16 @@ export const sceneStatus = {
     warning: { label: 'Ескертумен дайын', tone: 'warn' },
 };
 
+// Агенттердің белгішелері (Icon.vue атаулары).
 export const agentIcons = {
-    screenwriter: '✍️',
-    photo: '📸',
-    photo_review: '🔍',
-    prompt: '📝',
-    prompt_review: '✅',
-    video: '🎬',
-    video_review: '👁️',
-    system: '⚙️',
+    screenwriter: 'pen',
+    photo: 'camera',
+    photo_review: 'search',
+    prompt: 'prompt',
+    prompt_review: 'shield',
+    video: 'video',
+    video_review: 'eye',
+    system: 'cpu',
 };
 
 export const agentNames = {
@@ -54,3 +57,28 @@ export const agentNames = {
     video_review: 'Видео-тексеруші',
     system: 'Жүйе',
 };
+
+// Агент не істейтінін қысқаша түсіндіру (карточкадағы кеңес).
+export const agentHints = {
+    screenwriter: 'Сценарийді толықтырып, кадрларға бөледі',
+    photo: 'Фото сапасын көтеріп, ракурстар жасайды',
+    photo_review: 'Суреттерді түпнұсқамен салыстырады',
+    prompt: 'Әр кадрға промпт пен бастапқы сурет жасайды',
+    prompt_review: 'Промптты түзетіп, кадрды тексереді',
+    video: 'Промпт пен суреттен видео жасайды',
+    video_review: 'Видеоны қарап, қажет болса қайта жасатады',
+};
+
+export const scoreTone = (s) => (s >= 80 ? 'tone-ok' : s >= 70 ? 'tone-warn' : 'tone-bad');
+
+// ---------------------------------------------------------------- қысқа хабарламалар (toast)
+export const toasts = reactive([]);
+let toastId = 0;
+export function toast(message, tone = 'ok', ms = 3200) {
+    const id = ++toastId;
+    toasts.push({ id, message, tone });
+    setTimeout(() => {
+        const i = toasts.findIndex((t) => t.id === id);
+        if (i !== -1) toasts.splice(i, 1);
+    }, ms);
+}

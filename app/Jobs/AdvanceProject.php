@@ -7,6 +7,7 @@ use App\Studio\Pipeline;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Конвейердің бір қадамын орындап, келесі қадамды кезекке қояды.
@@ -74,6 +75,11 @@ class AdvanceProject implements ShouldQueue
                 $p->log('system', 'Барлық кадр дайын!'.($warn ? " ($warn кадр ескертумен қабылданды.)" : ''), 'success');
             }
         } catch (\Throwable $e) {
+            // Қадам жүріп жатқанда жоба жойылса: қате емес, қалған файлдарды тазалап, тоқтаймыз.
+            if (! Project::whereKey($p->id)->exists()) {
+                Storage::deleteDirectory($p->dir());
+                return;
+            }
             report($e);
             $p->refresh();
             $failures = $p->failures + 1;

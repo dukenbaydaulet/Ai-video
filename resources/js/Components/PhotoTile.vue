@@ -1,6 +1,8 @@
 <script setup>
+import { computed } from 'vue';
+import Icon from './Icon.vue';
 import Pill from './Pill.vue';
-import { photoStatus } from '../ui.js';
+import { photoStatus, scoreTone } from '../ui.js';
 import { openImage } from '../lightbox.js';
 
 const props = defineProps({
@@ -11,44 +13,51 @@ const props = defineProps({
 });
 const emit = defineEmits(['regenerate']);
 
-const scoreTone = (s) => (s >= 80 ? 'tone-ok' : s >= 70 ? 'tone-warn' : 'tone-bad');
+const generated = computed(() => props.photo.kind !== 'original');
+const busy = computed(() => ['pending', 'generated'].includes(props.photo.status));
+const showImage = computed(() => props.photo.url && !(props.working && props.photo.status === 'pending'));
 </script>
 
 <template>
-    <div class="media">
-        <div class="img" @click="openImage(photo.url)">
-            <img v-if="photo.url && !(working && photo.status === 'pending')" :src="photo.url" alt="" loading="lazy" />
-            <div v-else class="placeholder">
-                <div v-if="working" class="spinner"></div>
+    <figure class="tile">
+        <button type="button" class="tile-img" :disabled="!showImage" :aria-label="`${title}: үлкейту`" @click="openImage(photo.url, photo.download)">
+            <img v-if="showImage" :src="photo.url" alt="" loading="lazy" />
+            <span v-else class="placeholder">
+                <span v-if="working" class="spinner"></span>
+                <Icon v-else name="image" :size="26" />
                 {{ working ? 'Жасалып жатыр…' : 'Кезекте' }}
-            </div>
-        </div>
-        <div class="meta">
-            <div class="row" style="justify-content: space-between; gap: 6px">
+            </span>
+            <span v-if="photo.review" class="tile-score" :class="scoreTone(photo.review.score)">{{ photo.review.score }}</span>
+        </button>
+        <figcaption class="tile-meta">
+            <div class="tile-head">
                 <b>{{ title }}</b>
-                <Pill v-if="photo.kind !== 'original'" :map="photoStatus" :value="photo.status" />
+                <Pill v-if="generated" :map="photoStatus" :value="photo.status" />
             </div>
             <template v-if="photo.review">
-                <div class="row small" style="gap: 8px">
-                    <span class="score" :class="scoreTone(photo.review.score)">Ұпай: {{ photo.review.score }}</span>
-                    <span class="muted">әрекет {{ photo.attempts }}</span>
-                </div>
-                <div v-if="photo.review.summary" class="small muted">{{ photo.review.summary }}</div>
-                <ul v-if="photo.review.issues?.length" class="issues small tone-warn">
+                <p v-if="photo.review.summary" class="small muted">{{ photo.review.summary }}</p>
+                <ul v-if="photo.review.issues?.length" class="issues small">
                     <li v-for="(i, k) in photo.review.issues" :key="k">{{ i }}</li>
                 </ul>
+                <p class="small faint">{{ photo.attempts }}-әрекет</p>
             </template>
-            <details v-if="photo.history?.length">
+            <details v-if="photo.history?.length" class="history">
                 <summary>Алдыңғы нұсқалар ({{ photo.history.length }})</summary>
-                <div class="row" style="margin-top: 6px">
-                    <img v-for="(h, k) in photo.history" :key="k" :src="h.url" style="width: 52px; height: 52px; object-fit: cover; border-radius: 6px; cursor: zoom-in"
-                         :title="h.review?.issues?.join('; ')" @click="openImage(h.url)" />
+                <div class="history-row">
+                    <button v-for="(h, k) in photo.history" :key="k" type="button" class="history-thumb"
+                            :title="h.review?.issues?.join('; ')" @click="openImage(h.url)">
+                        <img :src="h.url" alt="" loading="lazy" />
+                    </button>
                 </div>
             </details>
-            <div v-if="photo.kind !== 'original'" class="row" style="gap: 6px">
-                <button v-if="canRegenerate" class="btn sm" :disabled="photo.status === 'pending' || photo.status === 'generated'" @click="emit('regenerate', photo)">↻ Қайта жасау</button>
-                <a v-if="photo.download" class="btn sm ghost" :href="photo.download">⬇</a>
+            <div v-if="generated" class="tile-actions">
+                <button v-if="canRegenerate" type="button" class="btn sm" :disabled="busy" @click="emit('regenerate', photo)">
+                    <Icon name="refresh" :size="15" /> Қайта жасау
+                </button>
+                <a v-if="photo.download && showImage" class="btn sm ghost icon-only" :href="photo.download" title="Жүктеп алу" aria-label="Жүктеп алу">
+                    <Icon name="download" :size="15" />
+                </a>
             </div>
-        </div>
-    </div>
+        </figcaption>
+    </figure>
 </template>
