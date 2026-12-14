@@ -22,7 +22,7 @@ class EnsureStudioWorker
     public function terminate(Request $request, $response): void
     {
         try {
-            if (Project::where('status', 'running')->exists()) {
+            if ($request->user() && Project::where('status', 'running')->exists()) {
                 Worker::ensure();
             }
         } catch (\Throwable) {

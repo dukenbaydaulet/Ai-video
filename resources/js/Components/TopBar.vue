@@ -17,6 +17,8 @@ const studio = computed(() => usePage().props.studio);
             </Link>
             <span class="spacer"></span>
             <slot />
+            <Link v-if="$page.props.isAdmin" href="/admin" class="pill">Әкімші панелі</Link>
+            <Link href="/logout" method="post" as="button" class="pill">Шығу</Link>
             <span v-if="studio.usage && studio.usage.calls" class="pill" :title="'Барлық жоба. ' + moneyTitle(studio.usage)">
                 <Icon name="coins" :size="13" /> Барлығы: {{ money(studio.usage) }}
             </span>

@@ -13,7 +13,8 @@ class HandleInertiaRequests extends Middleware
     {
         return array_merge(parent::share($request), [
             'flash' => fn () => ['success' => $request->session()->get('success')],
-            'studio' => fn () => [
+            'isAdmin' => fn () => (bool) $request->user()?->is_admin,
+            'studio' => fn () => $request->user() ? [
                 'configured' => (bool) config('services.openai.key'),
                 'missing' => config('services.openai.key') ? [] : ['OPENAI_API_KEY'],
                 'fake' => (bool) config('studio.fake'),
@@ -23,7 +24,7 @@ class HandleInertiaRequests extends Middleware
                     'text' => config('services.openai.text_model'),
                     'image' => config('services.openai.image_model'),
                 ],
-            ],
+            ] : null,
         ]);
     }
 }
