@@ -295,6 +295,8 @@ textarea { resize: vertical; min-height: 100px; line-height: 1.55; }
 .project-card .cover::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, rgba(0, 0, 0, .55)); }
 .pill.on-cover { position: absolute; left: 10px; top: 10px; z-index: 1; background: rgba(10, 11, 17, .78); backdrop-filter: blur(6px); }
 .project-card .body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
+.project-card .cost { display: flex; align-items: center; gap: 6px; }
+.project-card .cost b { color: #f5c46b; font-weight: 600; }
 .project-card h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- жоба беті: тақырып ---------- */

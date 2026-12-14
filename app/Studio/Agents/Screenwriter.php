@@ -27,7 +27,12 @@ class Screenwriter extends Agent
 You are the SCREENWRITER agent of a multi-agent AI video studio. The user wrote a short script (usually in Kazakh) and uploaded reference photos.
 Your job:
 1) Expand and polish the script into a complete short film script in KAZAKH (keep the author's idea, add details: setting, mood, actions, short dialogue lines).
-2) Identify the characters that appear in the photos and in the script. For each character list which photo numbers show this person (photos are numbered 1..{$originals->count()} in the order given). A photo may show a location/object — then do not assign it to a character.
+2) Identify the characters that appear in the photos and in the script. Photos are numbered 1..{$originals->count()} in the order given.
+   The user often uploads MANY photos of the same person from different sides (front, three-quarter, side profile, back, close-up) so that the studio can keep the person consistent from every angle.
+   Group ALL photos of the same person under one character — including back views where the face is not visible (match them by hair, body, clothes, setting).
+   In each character's "photos" list put EVERY photo number of that person, ordered from the BEST reference first (sharp, well lit, face clearly visible, unobstructed) to the worst.
+   A photo may show only a location/object — then do not assign it to a character.
+   In "photo_views" give, for every photo that shows a person, which side of the person is visible: "front", "3q" (three-quarter), "side" (profile), "back" or "close" (face close-up).
 3) Split the film into scenes (shots) that can each be generated as ONE continuous video clip of 3–15 seconds (prefer 6–10 s). Maximum {$maxScenes} scenes.
 Video format: aspect ratio {$p->aspect_ratio}.
 
@@ -38,8 +43,9 @@ Return ONLY valid JSON, no markdown, with this exact structure:
   "style": "global visual style in ENGLISH (camera look, lighting, color grade, era)",
   "expanded_script": "the full expanded script in Kazakh, scenes separated by blank lines",
   "characters": [
-    {"name": "short unique name", "description": "role and personality in Kazakh", "appearance": "very detailed physical appearance in ENGLISH as seen on the photos: age, face, hair, body, clothes, accessories", "photos": [1, 2]}
+    {"name": "short unique name", "description": "role and personality in Kazakh", "appearance": "very detailed physical appearance in ENGLISH as seen on the photos from all sides: age, face, hair (also from behind), body, clothes, accessories", "photos": [3, 1, 2]}
   ],
+  "photo_views": {"1": "front", "2": "back", "3": "3q"},
   "scenes": [
     {"number": 1, "title": "Kazakh", "description": "what happens, Kazakh", "action": "precise visible action, Kazakh", "dialogue": "spoken lines with speaker names in original language, or empty string", "camera": "shot size and camera movement, Kazakh", "location": "Kazakh", "characters": ["names exactly as in characters list"], "duration": 8}
   ]
@@ -64,6 +70,14 @@ TXT)];
 
             $byIndex = $originals->values();
             $assigned = [];
+
+            // Әр түпнұсқа фотодағы ракурс (алды/жаны/арты…): референс таңдауға керек.
+            $views = (array) ($data['photo_views'] ?? []);
+            foreach ($byIndex as $i => $photo) {
+                $view = strtolower(trim((string) ($views[(string) ($i + 1)] ?? $views[$i + 1] ?? '')));
+                $view = ['three-quarter' => '3q', 'three_quarter' => '3q', 'profile' => 'side', 'closeup' => 'close', 'close-up' => 'close'][$view] ?? $view;
+                $photo->forceFill(['angle' => array_key_exists($view, Photo::VIEWS) ? $view : null])->save();
+            }
             foreach (array_values($data['characters'] ?? []) as $c) {
                 $ids = [];
                 foreach ((array) ($c['photos'] ?? []) as $n) {
@@ -93,16 +107,22 @@ TXT)];
                 }
             }
 
-            // Әр түпнұсқа фотоның жақсартылған нұсқасы.
-            foreach ($originals as $photo) {
-                $owner = Character::where('project_id', $p->id)->get()->first(fn ($c) => in_array($photo->id, $c->photo_ids ?: [], true));
-                Photo::create([
-                    'project_id' => $p->id,
-                    'character_id' => $owner?->id,
-                    'source_photo_id' => $photo->id,
-                    'kind' => 'enhanced',
-                    'status' => 'pending',
-                ]);
+            // Жақсартылған нұсқа тек референс ретінде қолданылатын фотоларға жасалады: әр кейіпкердің
+            // ең жақсы N фотосы (әр ракурстан). Фото 30–100 болса, бәрін өңдеу тым ұзақ әрі қымбат.
+            $limit = max(1, (int) config('studio.refs_per_character', 6));
+            foreach (Character::where('project_id', $p->id)->get() as $character) {
+                foreach ($character->pickOriginals($limit) as $photo) {
+                    if (Photo::where('source_photo_id', $photo->id)->where('kind', 'enhanced')->exists()) {
+                        continue; // бір фото екі кейіпкерде болса
+                    }
+                    Photo::create([
+                        'project_id' => $p->id,
+                        'character_id' => $character->id,
+                        'source_photo_id' => $photo->id,
+                        'kind' => 'enhanced',
+                        'status' => 'pending',
+                    ]);
+                }
             }
 
             foreach ($scenes as $i => $s) {
@@ -129,7 +149,12 @@ TXT)];
             ])->save();
         });
 
-        $chars = $p->characters()->pluck('name')->implode(', ');
+        $chars = $p->characters()->get()->map(fn ($c) => $c->name.' ('.count($c->photo_ids ?: []).' фото)')->implode(', ');
         $this->log($p, 'Сценарий толықтырылды: '.count($scenes).' кадр. Кейіпкерлер: '.($chars ?: '—').'.', 'success');
+        $enhance = $p->photos()->where('kind', 'enhanced')->count();
+        if ($enhance < $originals->count()) {
+            $this->log($p, "Әр кейіпкердің ең жақсы фотолары таңдалды: $enhance фото жақсартылады. "
+                .'Ракурс пен кадр жасағанда барлық фотодан қажетті ракурстағы ең жақсылары референс ретінде беріледі.');
+        }
     }
 }

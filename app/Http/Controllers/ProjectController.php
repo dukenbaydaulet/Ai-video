@@ -7,9 +7,11 @@ use App\Models\Project;
 use App\Models\Scene;
 use App\Studio\Pipeline;
 use App\Studio\Presenter;
+use App\Studio\Usage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class ProjectController
@@ -28,6 +30,7 @@ class ProjectController
                 'current_task' => $p->current_task,
                 'cover' => Presenter::url($p, $cover),
                 'created_at' => $p->created_at?->format('d.m.Y H:i'),
+                'usage' => Usage::summary($p->id),
             ];
         });
 
@@ -44,6 +47,7 @@ class ProjectController
             'autostart' => 'boolean',
             'photos' => 'required|array|min:1',
             'photos.*' => 'required|image|mimes:jpeg,jpg,png,webp|max:15360',
+            'photos_count' => 'nullable|integer|min:1',
         ], [
             'photos.required' => 'Кемінде 1 фото жүктеңіз.',
             'photos.*.image' => 'Тек сурет файлдары (JPG, PNG, WEBP).',
@@ -60,6 +64,14 @@ class ProjectController
             'title.required' => 'Жоба атауын енгізіңіз.',
             'script.required' => 'Сценарийді енгізіңіз.',
         ]);
+
+        // PHP max_file_uploads / post_max_size шегінен асқан файлдарды ескертусіз тастайды: оны анық айтамыз.
+        $sent = (int) ($v['photos_count'] ?? 0);
+        $got = count($r->file('photos'));
+        if ($sent > $got) {
+            throw ValidationException::withMessages(['photos' => "Серверге $sent фотоның тек $got-і жетті: PHP жүктеу шегі (max_file_uploads = "
+                .ini_get('max_file_uploads').', post_max_size = '.ini_get('post_max_size').'). Серверді start.bat арқылы қайта іске қосыңыз.']);
+        }
 
         $p = Project::create([
             'title' => $v['title'],

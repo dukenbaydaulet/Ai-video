@@ -22,7 +22,9 @@ OpenAI (`app/Studio/Ai/OpenAiClient.php`):
 ## Орнату және іске қосу (Windows / OSPanel)
 1. `setup.bat`: PHP 8.2+ (OSPanel PHP_8.3) табады, сосын composer install, .env, APP_KEY, OpenAI кілтін сұрау, SQLite migrate, npm install және npm run build жасайды.
    OpenAI кілтін бос қалдырсаңыз, **демо-режим** (`STUDIO_FAKE_AI=true`) қосылады: API-сіз жалған мәтін мен суреттер жасалады.
-2. `start.bat`: үзілген жұмыстарды қалпына келтіреді (`php artisan studio:recover`), **Queue worker** мен **Server** терезелерін ашады, браузерде http://127.0.0.1:8000 бетін ашады. Басқа порт керек болса: `start.bat 8080`.
+2. `start.bat`: **Queue worker** (`php artisan studio:work`, үзілген жұмыстарды өзі қалпына келтіреді) мен **Server** терезелерін ашады, браузерде http://127.0.0.1:8000 бетін ашады. Басқа порт керек болса: `start.bat 8080`.
+   - Worker автоматты: жоба жұмыс күйінде болып, worker терезесі жабылып қалса, сайт оны бірнеше секундта өзі қайта ашады (кішірейтілген «AI Studio - Queue worker» терезесі). Бір уақытта тек бір worker жұмыс істейді. Өшіру: `.env` ішінде `STUDIO_AUTO_WORKER=false`.
+   - `php artisan serve` емес, `start.bat` қолданыңыз: тек сонда PHP бір жүктеуде 20-дан көп фото қабылдайды (`max_file_uploads`).
 
 Нақты режимге көшу: `.env` ішінде `OPENAI_API_KEY=...` және `STUDIO_FAKE_AI=false` деп жазып, start.bat-ты қайта іске қосыңыз.
 

@@ -2,6 +2,7 @@
 
 namespace App\Studio\Ai;
 
+use App\Studio\Usage;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
@@ -66,6 +67,7 @@ class OpenAiClient implements AiClient
         }
 
         $json = $this->check($this->http(300)->post($this->base.'/v1/responses', $body));
+        Usage::text($task, $json['model'] ?? $body['model'], $json['usage'] ?? null);
 
         $status = $json['status'] ?? 'completed';
         if ($status !== 'completed') {
@@ -125,6 +127,7 @@ class OpenAiClient implements AiClient
         }
 
         $json = $this->check($response);
+        Usage::image($task, $fields['model'], $json['usage'] ?? null);
         $b64 = data_get($json, 'data.0.b64_json');
         if (! $b64) {
             throw new \RuntimeException('OpenAI сурет қайтармады ('.$task.').');

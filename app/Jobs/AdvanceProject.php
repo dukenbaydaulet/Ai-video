@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Project;
 use App\Studio\Pipeline;
+use App\Studio\Usage;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
@@ -58,6 +59,7 @@ class AdvanceProject implements ShouldQueue
         $next = null; // келесі қадамның кідірісі (секунд), null — келесі қадам жоқ
         try {
             // AI клиенті осы жерде алынады: баптау қатесі (кілт жоқ т.б.) журналға жазылады.
+            Usage::$projectId = $p->id; // осы қадамның OpenAI шығыны осы жобаға жазылады
             $more = app(Pipeline::class)->step($p);
             $p->refresh();
             if ($p->failures) {
@@ -105,6 +107,7 @@ class AdvanceProject implements ShouldQueue
                 $p->log('system', 'Жоба қатемен тоқтады. Себебін түзетіп, «Жалғастыру» батырмасын басыңыз — жұмыс тоқтаған жерінен жалғасады.', 'error');
             }
         } finally {
+            Usage::$projectId = null;
             $lock->release();
         }
 

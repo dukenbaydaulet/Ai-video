@@ -205,6 +205,67 @@ class PipelineTest extends TestCase
         $this->assertSame(14, $p->photos()->where('kind', 'original')->count());
     }
 
+    public function test_many_photos_keep_views_and_only_best_references_are_enhanced(): void
+    {
+        config(['studio.refs_per_character' => 4]);
+        $files = [];
+        for ($i = 1; $i <= 30; $i++) {
+            $files[] = \Illuminate\Http\UploadedFile::fake()->createWithContent("p$i.jpg", $this->jpeg(120, 90));
+        }
+        $this->post(route('projects.store'), [
+            'title' => '30 фото',
+            'script' => 'Бір күні бала орманға барды. Ол аюды көрді.',
+            'aspect_ratio' => '16:9',
+            'resolution' => '720p',
+            'autostart' => true,
+            'photos' => $files,
+            'photos_count' => 30,
+        ])->assertSessionHasNoErrors();
+
+        $p = Project::latest('id')->first();
+        $this->assertSame('completed', $p->status);
+        // Демо: екі кейіпкер, әрқайсысына 15 фото; ракурстары сақталған.
+        $this->assertSame(30, $p->photos()->where('kind', 'original')->whereNotNull('angle')->count());
+        // Барлық 30 фото емес, әр кейіпкердің 4 үздік фотосы ғана жақсартылады.
+        $this->assertSame(8, $p->photos()->where('kind', 'enhanced')->count());
+
+        // Таңдауда әр ракурс бар; «арты» ракурсына арты фотолары бірінші беріледі.
+        $c = $p->characters()->first();
+        $this->assertEqualsCanonicalizing(['front', 'back', 'side', '3q'], $c->pickOriginals(4)->pluck('angle')->all());
+        $this->assertSame('back', (new \App\Studio\Agents\PhotoAgent(new FakeClient()))->references($c, 'back')[0][1]);
+    }
+
+    public function test_upload_reports_photos_dropped_by_php_limit(): void
+    {
+        $files = [\Illuminate\Http\UploadedFile::fake()->createWithContent('a.jpg', $this->jpeg(120, 90))];
+        $this->post(route('projects.store'), [
+            'title' => 'Шек',
+            'script' => 'Бір күні бала орманға барды. Ол аюды көрді.',
+            'aspect_ratio' => '16:9',
+            'resolution' => '720p',
+            'autostart' => false,
+            'photos' => $files,
+            'photos_count' => 31,
+        ])->assertSessionHasErrors('photos');
+        $this->assertSame(0, Project::count());
+    }
+
+    public function test_worker_lock_allows_only_one_instance(): void
+    {
+        if (\App\Studio\Worker::running()) {
+            $this->markTestSkipped('Нақты worker қазір жұмыс істеп тұр.');
+        }
+        $this->assertFalse(\App\Studio\Worker::running());
+        $fh = \App\Studio\Worker::acquire();
+        $this->assertNotNull($fh);
+        $this->assertTrue(\App\Studio\Worker::running());
+        $this->assertSame(0, \Illuminate\Support\Facades\Artisan::call('studio:work'));
+        $this->assertStringContainsString('қазірдің өзінде', \Illuminate\Support\Facades\Artisan::output());
+        flock($fh, LOCK_UN);
+        fclose($fh);
+        $this->assertFalse(\App\Studio\Worker::running());
+    }
+
     public function test_store_project_via_http_and_state_endpoint(): void
     {
         $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('a.jpg', $this->jpeg(300, 200));

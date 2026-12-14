@@ -9,7 +9,7 @@ import PhotoTile from '../../Components/PhotoTile.vue';
 import SceneCard from '../../Components/SceneCard.vue';
 import AgentPipeline from '../../Components/AgentPipeline.vue';
 import LogList from '../../Components/LogList.vue';
-import { agentIcons, agentNames, projectStatus, toast } from '../../ui.js';
+import { agentIcons, agentNames, money, moneyTitle, projectStatus, toast } from '../../ui.js';
 
 const props = defineProps({ initial: Object });
 
@@ -173,6 +173,11 @@ function filterAgent(key) {
                     <span class="chip"><Icon name="clock" :size="13" /> {{ p.created_at }}</span>
                     <span class="chip">{{ p.aspect_ratio === '9:16' ? 'Тік 9:16' : 'Көлденең 16:9' }}</span>
                     <span class="chip"><Icon name="film" :size="13" /> {{ doneScenes }}/{{ s.scenes.length }} кадр дайын</span>
+                    <span v-if="p.usage" class="chip" :title="moneyTitle(p.usage)">
+                        <Icon name="coins" :size="13" />
+                        <template v-if="p.usage.calls">{{ money(p.usage) }}<template v-if="p.usage.tokens"> · {{ Math.round(p.usage.tokens / 1000) }}K токен</template></template>
+                        <template v-else>Шығын есебі жоқ</template>
+                    </span>
                 </div>
             </div>
 

@@ -64,6 +64,16 @@ export const agentHints = {
     prompt_review: 'Промптты түзетіп, кадрды тексереді',
 };
 
+/** OpenAI шығыны: «$1.23 · ≈615 ₸» және токендер туралы толық мәлімет (title үшін). */
+const num = (n) => Number(n || 0).toLocaleString('ru-RU');
+export const money = (u) => (u ? `≈${num(u.kzt)} ₸ · $${Number(u.usd || 0).toFixed(2)}` : '');
+export const moneyTitle = (u) => (u && !u.tokens && u.usd
+    ? 'OpenAI Usage беті бойынша қолмен енгізілген сома (токендер жазылмаған)'
+    : u
+    ? `OpenAI шығыны (шамамен, .env-тегі бағамен)\n${num(u.calls)} сұраныс, оның ${num(u.images)} сурет\n`
+      + `Токен: ${num(u.tokens)} (кіріс ${num(u.input_tokens)}, шығыс ${num(u.output_tokens)})`
+    : '');
+
 export const scoreTone = (s) => (s >= 80 ? 'tone-ok' : s >= 70 ? 'tone-warn' : 'tone-bad');
 
 // ---------------------------------------------------------------- қысқа хабарламалар (toast)

@@ -147,6 +147,9 @@ class FakeClient implements AiClient
             'style' => 'Cinematic, warm golden-hour light, shallow depth of field, 35mm film look',
             'expanded_script' => "ТОЛЫҚТЫРЫЛҒАН СЦЕНАРИЙ (демо)\n\n".implode("\n\n", array_map(fn ($s, $i) => 'КАДР '.($i + 1).". ".$s, $sentences, array_keys($sentences))),
             'characters' => $characters,
+            // Демо: фотолар кезекпен алды / арты / жаны / жартылай бүйір / ірі план деп белгіленеді.
+            'photo_views' => (object) collect(range(1, max(1, $photoCount)))
+                ->mapWithKeys(fn ($n) => [(string) $n => ['front', 'back', 'side', '3q', 'close'][($n - 1) % 5]])->all(),
             'scenes' => $scenes,
         ];
     }

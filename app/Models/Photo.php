@@ -20,6 +20,24 @@ class Photo extends Model
         'back' => 'Арты',
     ];
 
+    /** Түпнұсқа фотодағы адамның ракурсы (сценарист анықтайды, `angle` бағанында сақталады). */
+    public const VIEWS = [
+        'front' => 'Алды',
+        '3q' => 'Жартылай бүйір',
+        'close' => 'Ірі план',
+        'side' => 'Жаны',
+        'back' => 'Арты',
+    ];
+
+    /** Модель үшін ағылшынша атауы. */
+    public const VIEW_TEXT = [
+        'front' => 'front',
+        '3q' => 'three-quarter',
+        'close' => 'face close-up',
+        'side' => 'side profile',
+        'back' => 'back',
+    ];
+
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);

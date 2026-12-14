@@ -17,6 +17,8 @@ class HandleInertiaRequests extends Middleware
                 'configured' => (bool) config('services.openai.key'),
                 'missing' => config('services.openai.key') ? [] : ['OPENAI_API_KEY'],
                 'fake' => (bool) config('studio.fake'),
+                // Барлық жоба бойынша OpenAI шығыны (жоғарғы панельде).
+                'usage' => rescue(fn () => \App\Studio\Usage::summary(), null, false),
                 'models' => [
                     'text' => config('services.openai.text_model'),
                     'image' => config('services.openai.image_model'),

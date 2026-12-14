@@ -5,7 +5,7 @@ import TopBar from '../../Components/TopBar.vue';
 import Overlays from '../../Components/Overlays.vue';
 import Icon from '../../Components/Icon.vue';
 import Pill from '../../Components/Pill.vue';
-import { projectStatus, toast } from '../../ui.js';
+import { money, moneyTitle, projectStatus, toast } from '../../ui.js';
 import { openImage } from '../../lightbox.js';
 
 const props = defineProps({ projects: Array });
@@ -73,7 +73,7 @@ function onDrop(e) {
     addFiles(e.dataTransfer.files);
 }
 function submit() {
-    form.post('/projects', {
+    form.transform((d) => ({ ...d, photos_count: d.photos.length })).post('/projects', {
         forceFormData: true,
         onError: () => toast('Форманы тексеріңіз: кейбір өрістер толтырылмаған.', 'bad'),
     });
@@ -225,6 +225,11 @@ onBeforeUnmount(() => {
                     <div class="body">
                         <h3>{{ p.title }}</h3>
                         <div class="small muted">{{ p.created_at }} · {{ p.ready }}/{{ p.scenes }} кадр дайын</div>
+                        <div class="small cost" :title="moneyTitle(p.usage)">
+                            <Icon name="coins" :size="13" />
+                            <template v-if="p.usage && p.usage.calls"><b>{{ money(p.usage) }}</b></template>
+                            <span v-else class="faint">Шығын есептелмеген</span>
+                        </div>
                         <div class="bar" :class="{ live: p.status === 'running' }"><i :style="{ width: percent(p) + '%' }"></i></div>
                         <div v-if="p.status === 'running' && p.current_task" class="small tone-work clamp-1"><span class="spinner xs"></span> {{ p.current_task }}</div>
                     </div>

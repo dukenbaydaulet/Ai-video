@@ -11,7 +11,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withCommands([__DIR__.'/../app/Console/Commands'])
     ->withMiddleware(function (Middleware $middleware) {
-        $middleware->web(append: [App\Http\Middleware\HandleInertiaRequests::class]);
+        $middleware->web(append: [App\Http\Middleware\HandleInertiaRequests::class, App\Http\Middleware\EnsureStudioWorker::class]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //

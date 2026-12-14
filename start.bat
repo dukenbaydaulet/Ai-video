@@ -13,12 +13,12 @@ if not exist "public\build\manifest.json" goto :needsetup
 set "PORT=8000"
 if not "%~1"=="" set "PORT=%~1"
 
-echo Үзілген жұмыстарды қалпына келтіру...
 "%PHP%" %PHPFLAGS% artisan migrate --force >nul
-"%PHP%" %PHPFLAGS% artisan studio:recover
 
+rem studio:work үзілген жұмыстарды өзі қалпына келтіреді. Worker бұрыннан жұмыс істеп тұрса, бұл терезе бірден жабылады.
+rem Терезе жабылып қалса да, жоба беті ашық тұрғанда worker автоматты түрде қайта іске қосылады.
 echo Queue worker іске қосылуда...
-start "AI Studio - Queue worker" cmd /k ""%PHP%" %PHPFLAGS% artisan queue:work --timeout=1800 --tries=10 --sleep=2 --memory=2048"
+start "AI Studio - Queue worker" cmd /c ""%PHP%" %PHPFLAGS% artisan studio:work || pause"
 
 echo Веб-сервер іске қосылуда: http://127.0.0.1:%PORT%
 start "AI Studio - Server" cmd /k ""%PHP%" %PHPFLAGS% -S 127.0.0.1:%PORT% -t public tools\server.php"

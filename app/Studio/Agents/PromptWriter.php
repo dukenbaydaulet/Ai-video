@@ -2,6 +2,7 @@
 
 namespace App\Studio\Agents;
 
+use App\Models\Photo;
 use App\Models\Project;
 use App\Models\Scene;
 use App\Studio\Ai\Part;
@@ -26,20 +27,37 @@ class PromptWriter extends Agent
             .($s->user_note ? "\nUSER NOTE (must be respected): {$s->user_note}" : '');
     }
 
-    /** Кадрдағы кейіпкерлердің референс суреттері (ең көбі $limit). */
-    public static function characterRefs(Scene $s, int $limit = 4, array $angles = ['front', 'side']): array
+    /**
+     * Кадрдағы кейіпкерлердің референстері (ең көбі $limit): ракурс суреттері + $photos нақты фото.
+     * Кейіпкерлер кезектесіп алынады, сондықтан шек жеткенде де әр кейіпкер көрінеді.
+     */
+    public static function characterRefs(Scene $s, int $limit = 6, array $angles = ['front', 'side'], int $photos = 1): array
     {
-        $parts = [];
+        $lists = [];
         foreach ($s->characterModels() as $c) {
-            $refs = $c->angleRefs($angles);
-            if ($refs->isEmpty()) {
-                $refs = $c->originals()->take(1);
+            $items = [];
+            foreach ($c->angleRefs($angles) as $r) {
+                $items[] = Part::image($r->path, "Reference sheet of character {$c->name} ({$r->angle} view):");
             }
-            foreach ($refs as $r) {
-                $parts[] = Part::image($r->path, "Reference of character {$c->name} (".($r->angle ?: 'photo').' view):');
+            foreach ($c->referencePhotos($photos) as [$path, $view]) {
+                $items[] = Part::image($path, "Real photo of character {$c->name}".($view ? ' ('.(Photo::VIEW_TEXT[$view] ?? $view).' view)' : '').':');
+            }
+            $lists[] = $items;
+        }
+        $out = [];
+        for ($i = 0; count($out) < $limit; $i++) {
+            $added = false;
+            foreach ($lists as $items) {
+                if (isset($items[$i]) && count($out) < $limit) {
+                    $out[] = $items[$i];
+                    $added = true;
+                }
+            }
+            if (! $added) {
+                break;
             }
         }
-        return array_slice($parts, 0, $limit);
+        return $out;
     }
 
     public function writePrompt(Project $p, Scene $s): void
@@ -82,7 +100,8 @@ class PromptWriter extends Agent
             ."Frame: {$s->frame_description}\nGlobal style: {$p->style}\nLocation: {$s->location}\n"
             ."Characters must look exactly like their reference images (face, hair, clothes). Aspect ratio {$p->aspect_ratio}. No text, no watermark, no borders."
             .($s->frame_note ? "\nCORRECTIONS from the reviewer: {$s->frame_note}" : ''))],
-            self::characterRefs($s, 6));
+            // Images API бір сұраныста 16 суретке дейін қабылдайды.
+            self::characterRefs($s, 14, ['front', 'side', 'back'], (int) config('studio.refs_per_frame', 3)));
 
         $image = $this->ai->image('frame', $parts, $p->aspect_ratio);
         $path = $this->saveImage($p, 'frames', 'scene-'.$s->number, $image);

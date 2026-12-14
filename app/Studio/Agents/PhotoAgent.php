@@ -47,8 +47,9 @@ class PhotoAgent extends Agent
                 ."The person MUST be identical to the person in the reference photos: same face, facial features, skin tone, age, hairstyle, body type and the same clothes. "
                 ."Plain light-grey studio background, soft even studio lighting, photorealistic, high detail, no text, no watermark.".$fix)];
 
-            foreach ($this->references($character) as $i => $ref) {
-                $parts[] = Part::image($ref, 'Reference photo '.($i + 1).' of '.$character->name.':');
+            foreach ($this->references($character, $photo->angle) as $i => [$ref, $view]) {
+                $parts[] = Part::image($ref, 'Reference photo '.($i + 1).' of '.$character->name
+                    .($view ? ' ('.(Photo::VIEW_TEXT[$view] ?? $view).' view)' : '').':');
             }
             if ($photo->angle !== 'front' && ($front = $character->angleRefs(['front'])->first())) {
                 $parts[] = Part::image($front->path, 'Already approved FRONT view of the same character (keep consistent):');
@@ -71,16 +72,15 @@ class PhotoAgent extends Agent
         $this->log($p, $photo->label().' дайын, тексеруге жіберілді.', 'success');
     }
 
-    /** Кейіпкердің ең жақсы референстері: жақсартылған нұсқалар, болмаса түпнұсқалар (ең көбі 4). */
-    public function references($character): array
+    /** Ракурс үшін ракурсқа ең жақын келетін нақты фотолар бірінші: [[path, view], ...]. */
+    private const PREFER = [
+        'front' => ['front', 'close', '3q'],
+        'side' => ['side', '3q'],
+        'back' => ['back', 'side'],
+    ];
+
+    public function references($character, ?string $angle = null): array
     {
-        $originals = $character->originals();
-        $paths = [];
-        foreach ($originals as $o) {
-            $enhanced = Photo::where('source_photo_id', $o->id)->where('kind', 'enhanced')
-                ->whereIn('status', ['approved', 'warning'])->whereNotNull('path')->first();
-            $paths[] = $enhanced?->path ?? $o->path;
-        }
-        return array_slice($paths, 0, 4);
+        return $character->referencePhotos((int) config('studio.refs_per_sheet', 8), self::PREFER[$angle] ?? []);
     }
 }
